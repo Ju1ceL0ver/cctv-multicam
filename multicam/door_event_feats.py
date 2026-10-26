@@ -53,6 +53,36 @@ def embed(day, emb=None):
     return ev, have, emb
 
 
+PERSON_SIM = .80        # 27.10: a new visit like a visit that has already left -> the same person (owner 20/21.10: 10/13, 0 wrong)
+
+
+def people(r, t_of, V):
+    """visit ID -> person ID for the day: a visit's first entry like any event of an earlier, finished visit at
+    >= PERSON_SIM continues that person; otherwise a new person (the visit's own ID with P). Chronological."""
+    from door_identity import similarity
+    ev = {}
+    for x in r:
+        if x['person']:
+            ev.setdefault(x['person'], []).append(x['event'])
+    first = sorted(ev, key=lambda v: min(t_of[k]['t'] for k in ev[v]))
+    person, ended = {}, {}
+    for v in first:
+        start = min(t_of[k]['t'] for k in ev[v]); key0 = min(ev[v], key=lambda k: t_of[k]['t'])
+        best = None
+        if key0 in V and len(V[key0]) >= 3:
+            for u, end in ended.items():
+                if end < start:
+                    s = max(similarity(V[key0], V[k]) for k in ev[u] if k in V and len(V[k]) >= 3) if any(
+                        k in V and len(V[k]) >= 3 for k in ev[u]) else -1
+                    if s >= PERSON_SIM and (best is None or s > best[0]):
+                        best = (s, u)
+        person[v] = person[best[1]] if best else 'P' + v[1:]
+        last = max(ev[v], key=lambda k: t_of[k]['t'])
+        if t_of[last]['kind'] == 'out':                # only a visit that has left can come back
+            ended[v] = t_of[last]['t']
+    return person
+
+
 def link(day, ev, have, cloth_weight=.5, sheets=True):
     import cv2
     from door_presence import match
@@ -103,7 +133,9 @@ def link(day, ev, have, cloth_weight=.5, sheets=True):
         if last_out.get(x['person']) != x['event']:
             return False
         return True if e['t'] < time.time() - DP.RETURN_S else None
+    person = people(r, t_of, V)
     lines = [dict(key=x['event'], kind=t_of[x['event']]['kind'], clock=t_of[x['event']]['clock'], count=count(x),
+                  person=person.get(x['person']),
                   role=t_of[x['event']].get('role'), visit=x['person'], entry=x['entry_event'], status=x['status'],
                   score=round(x['candidates'][0]['score'], 3) if x.get('candidates') else None,
                   final=t_of[x['event']]['t'] < newest - DP.GROUP_S)
