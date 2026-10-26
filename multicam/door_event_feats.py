@@ -72,6 +72,11 @@ def link(day, ev, have, cloth_weight=.5, sheets=True):
             continue
     events = [dict(key=k, t=m['event']['t'], kind=m['event']['kind'], clock=m['event']['clock'], w=m['event'].get('w'),
                    role=roles.get(k)) for k, m in ev.items()]
+    import door_presence as DP
+    often = DP.frequent(events, V)                # 27.10: frequent all day -> staff, before the inventories split
+    for e in events:
+        if e['key'] in often and e.get('role') != 'staff':
+            e['role'], e['role_by'] = 'staff', 'frequent'
     r = match(events, V)
     atomic_json(out / 'presence_live.json', r)
     # 20.10: one visit ID per event for the rest of the system (CRM untouched). Decisions are chronological, so a

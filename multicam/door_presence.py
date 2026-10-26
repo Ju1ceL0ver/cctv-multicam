@@ -42,6 +42,21 @@ def _joint(S, threshold):
     return pick
 
 
+def frequent(events,vectors,sim=.78,bouts=4,gap=600.,span=3*3600.):
+    """27.10: staff by behaviour. A look that crosses the door in >= `bouts` separate bouts (gap s apart) over
+    >= `span` s is somebody who works here, whatever the role model says (23.10: a salesgirl at p_staff 0.15-0.45,
+    28 events). Checked on the owner's 20/21.10 answers: flags only staff."""
+    keys=[e for e in events if vectors.get(e['key']) is not None and len(vectors[e['key']])>=MIN_VIEWS]
+    out=set()
+    for e in keys:
+        ts=sorted([e['t']]+[f['t'] for f in keys if f['key']!=e['key'] and similarity(vectors[e['key']],vectors[f['key']])>=sim])
+        b=[ts[0]]
+        for x in ts[1:]:
+            if x-b[-1]>gap:b.append(x)
+        if len(b)>=bouts and ts[-1]-ts[0]>=span:out.add(e['key'])
+    return out
+
+
 def _fits(a,b):
     """Roles 'staff' / 'customer' (from door_role) keep two inventories apart; an unknown role fits both."""
     return a.get('role') is None or b.get('role') is None or a['role']==b['role']
