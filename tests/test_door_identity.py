@@ -75,7 +75,7 @@ def test_inventory_ids_survive_insertion_of_unrelated_earlier_entry():
 def test_double_entry_of_one_person_is_one_visit():
     from door_presence import match
     events=[event('a',0,'in'),event('b',30,'in'),event('c',90,'out')]
-    result=match(events,{k:np.array([[1.,0.]]) for k in 'abc'})
+    result=match(events,{k:np.array([[1.,0.]]*3) for k in 'abc'})
     assert result[1]['status']=='repeat_entry' and result[1]['person']==result[0]['person']
     assert result[2]['entry_event']=='b' and len(result[2]['candidates'])==1
 
@@ -93,7 +93,7 @@ def test_group_exit_is_decided_jointly():
 def test_same_track_counted_twice_is_one_visit_even_when_close():
     from door_presence import match
     events=[event('a',0,'in',7),event('b',3,'in',7),event('c',90,'out',9)]
-    result=match(events,{k:np.array([[1.,0.]]) for k in 'abc'})
+    result=match(events,{k:np.array([[1.,0.]]*3) for k in 'abc'})
     assert result[1]['status']=='repeat_entry' and result[2]['entry_event']=='b'
 
 
@@ -107,13 +107,20 @@ def test_staff_exit_never_takes_a_customer_entry():
 def test_return_within_minutes_keeps_the_visit_id():
     from door_presence import match
     events=[event('a',0,'in',1),event('b',60,'out',2),event('c',120,'in',3),event('d',300,'out',4)]
-    result=match(events,{k:np.array([[1.,0.]]) for k in 'abcd'})
+    result=match(events,{k:np.array([[1.,0.]]*3) for k in 'abcd'})
     assert result[2]['status']=='return' and len({r['person'] for r in result})==1
 
 
 def test_exit_counted_twice_does_not_block_itself():
     from door_presence import match
     events=[event('a',0,'in',1),event('b',100,'out',2),event('c',101,'out',3)]
-    result=match(events,{k:np.array([[1.,0.]]) for k in 'abc'})
+    result=match(events,{k:np.array([[1.,0.]]*3) for k in 'abc'})
     assert result[1]['entry_event']=='a' and result[2]['status']=='repeat_exit'
     assert result[1]['person']==result[2]['person']==result[0]['person']
+
+
+def test_one_view_never_merges_two_events():
+    from door_presence import match
+    events=[event('a',0,'in',1),event('b',30,'in',2)]
+    result=match(events,{'a':np.array([[1.,0.]]*3),'b':np.array([[1.,0.]])})
+    assert result[1]['status']=='entry' and result[1]['person']!=result[0]['person']

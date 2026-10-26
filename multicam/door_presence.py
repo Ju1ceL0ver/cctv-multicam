@@ -17,7 +17,9 @@ DUP_MIN_S, DUP_MAX_S = 10.0, 600.0      # closer entries are two people walking 
 SAME_TRACK = .85                        # ... unless near-identical (20.10: one person's copies .82-.91, two people <= .69)
 GROUP_S = 6.0                           # exits this close are one group
 RETURN_S = 300.0                        # an entry this soon after a clear exit of the same person: the visit goes on
-LOW, LOW_MARGIN = .65, .10                # 26.10: LOW < threshold lets a lone exit take the best entry; tried .5 on 24.10 -- 2 of 5 new links wrong, off
+LOW, LOW_MARGIN = .57, .05                # 27.10 owner /idcheck 24.10: a lone exit's best open entry at .57-.65 was right 5/5,
+                                          # a missed entry's best candidate .29-.55 (0.5 on 26.10 gave 2 wrong of 5)
+MIN_VIEWS = 3                             # 27.10: near-identity merges need >= 3 views on both sides (11:39:05 had one)
 SOLE = .55                              # 22.10: the only fitting person inside needs less likeness (owner 1, 21.10: 0.62)
 REPEAT_OUT_S = 60.0                     # a near-identical exit this soon after a linked one: the door counted it twice
 
@@ -57,13 +59,14 @@ def match(events,vectors,threshold=.65,margin=.06,force_best=False):
         e=ev[i];key=e['key']
         if e['kind']=='in':
             pid='V'+hashlib.sha256(key.encode()).hexdigest()[:16];status='entry';v=vectors.get(key)
-            if v is not None and not force_best:
+            if v is not None and not force_best and len(v)>=MIN_VIEWS:
                 for k in [k for k,p in left.items() if e['t']-p['out_t']>RETURN_S]:del left[k]
                 pool=dict(left,**inside)
                 c=sorted(((similarity(v,p['vector']),k) for k,p in pool.items()
                           if p['vector'] is not None and e['t']-p['event']['t']<=DUP_MAX_S+RETURN_S and _fits(e,p['event'])),reverse=True)
-                same=lambda q:q[0]>=SAME_TRACK
-                ok=lambda q:same(q) or q[0]>=threshold and (q[1] in left or e['t']-pool[q[1]]['event']['t']>=DUP_MIN_S)
+                same=lambda q:q[0]>=SAME_TRACK and len(v)>=MIN_VIEWS and len(pool[q[1]]['vector'])>=MIN_VIEWS
+                ok=lambda q:len(pool[q[1]]['vector'])>=MIN_VIEWS and (same(q) or q[0]>=threshold and
+                                                                     (q[1] in left or e['t']-pool[q[1]]['event']['t']>=DUP_MIN_S))
                 c=[q for q in c if ok(q)] if c and ok(c[0]) else []
                 if c and (len(c)<2 or c[0][0]-c[1][0]>=margin or same(c[0])):
                     back=c[0][1] in left
@@ -79,10 +82,12 @@ def match(events,vectors,threshold=.65,margin=.06,force_best=False):
             v=vectors.get(x['key']);twin=None
             if v is not None and not force_best:
                 for y in primary:
-                    if vectors.get(y['key']) is not None and similarity(v,vectors[y['key']])>=SAME_TRACK:twin=('group',y['key']);break
+                    if vectors.get(y['key']) is not None and len(v)>=MIN_VIEWS and len(vectors[y['key']])>=MIN_VIEWS and \
+                            similarity(v,vectors[y['key']])>=SAME_TRACK:twin=('group',y['key']);break
                 if twin is None:
                     for k,p in left.items():
                         if p.get('out_vector') is not None and x['t']-p['out_t']<=REPEAT_OUT_S and _fits(x,p['event']) \
+                                and len(v)>=MIN_VIEWS and len(p['out_vector'])>=MIN_VIEWS \
                                 and similarity(v,p['out_vector'])>=SAME_TRACK:twin=('left',k);break
             if twin:repeat[x['key']]=twin
             else:primary.append(x)
@@ -138,8 +143,20 @@ def match(events,vectors,threshold=.65,margin=.06,force_best=False):
                            similarity(q['vector'],p['vector'])>=SAME_TRACK]:
                     inside.pop(tw)                       # its twin entries leave with it
             else:pid=None
-            output[x['key']]=dict(event=x['key'],person=pid,entry_event=k,
-                                  status='forced_hypothesis' if k and force_best else 'matched' if k else 'pending',
+            status='forced_hypothesis' if k and force_best else 'matched' if k else 'pending'
+            v=vectors.get(x['key'])
+            if k is None and v is not None and not force_best and len(v)>=MIN_VIEWS:
+                # 27.10 owner: one person out at 12:02, 12:55 and 13:57 after one entry -- the door missed her
+                # returns. An exit clearly like someone who already left (any time today) is that person again.
+                both=lambda q:max(similarity(v,q['vector']),
+                                  similarity(v,q['out_vector']) if q.get('out_vector') is not None else -1.)
+                gone=sorted(((both(q),t) for t,q in left.items()
+                             if q['vector'] is not None and len(q['vector'])>=MIN_VIEWS and _fits(x,q['event'])),reverse=True)
+                best_in=rank[0]['score'] if rank else -1.
+                if gone and gone[0][0]>=min(LOW,threshold) and gone[0][0]-max([best_in]+[g[0] for g in gone[1:2]])>=LOW_MARGIN:
+                    k=gone[0][1];pid=left[k]['id'];status='reexit'
+                    left[k]=dict(left[k],out_t=x['t'],out_vector=v)
+            output[x['key']]=dict(event=x['key'],person=pid,entry_event=k,status=status,
                                   margin=gap,candidates=rank);order.append(x['key'])
         for x in group:
             if x['key'] not in repeat:continue

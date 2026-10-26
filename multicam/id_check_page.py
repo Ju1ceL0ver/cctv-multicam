@@ -27,6 +27,9 @@ PAGE = r'''<!doctype html><html lang="ru"><head><meta charset="utf-8">
 .ev{background:var(--card);border-radius:12px;padding:10px;flex:1 1 320px;min-width:0}
 .ev h3{margin:0 0 6px;font-size:18px}.in{color:var(--in)}.out{color:var(--out)}
 .ev .main{width:100%;max-height:44vh;object-fit:contain;background:#000;border-radius:8px;display:block}
+.zoom{position:relative;overflow:hidden;aspect-ratio:16/9;width:100%;border-radius:8px;background:#000;cursor:zoom-in}
+.zoom>.pic{position:absolute;max-width:none}.zoom.whole>.pic{width:100%!important;left:0!important;top:0!important}
+.vb{margin-top:6px;padding:6px 12px;background:#2a2a2a;color:var(--fg);border:1px solid #444;border-radius:8px;cursor:pointer}
 .strip{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}.strip img{height:150px;max-width:90px;object-fit:contain;background:#000;border-radius:6px}
 .k{display:inline-block;background:#fff;color:#000;border-radius:6px;padding:0 8px;font-weight:800;margin-right:6px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
@@ -42,9 +45,18 @@ video.main{cursor:pointer}
 const q=new URLSearchParams(location.search);const day=q.get('day')||'';let D=null,i=0;
 const ev=(d,e)=>e.views&&e.views.length?`/api/visitpairs/evview?day=${d}&n=${e.name}&f=${e.views[0]}`:'';
 const strip=(d,e)=>(e.views||[]).map(f=>`<img src="/api/visitpairs/evview?day=${d}&n=${e.name}&f=${f}">`).join('');
-const card=(e,title)=>`<div class="ev"><h3 class="${e.kind}">${title} — ${e.kind==='in'?'вошёл':'вышел'} в ${e.clock.slice(11,19)}</h3>
- ${e.clip?`<video class="main" src="/api/visitpairs/clip?day=${D.day}&n=${e.name}" autoplay loop muted playsinline title="щелчок — пауза" onclick="this.paused?this.play():this.pause()"></video>`:`<img class="main" src="${ev(D.day,e)}">`}
- <div class="strip">${strip(D.day,e)}</div></div>`;
+// 27.10 owner: the sharp photo zoomed on the person first (as on /visitpairs), the clip on a button
+const fz=(e)=>{const b=e.focus;if(!b)return 'width:100%;left:0;top:0';const bh=b[3]-b[1],cx=(b[0]+b[2])/2,cy=(b[1]+b[3])/2;
+ const h=Math.min(1,Math.max(.3,1.7*bh)),w=h,x=Math.min(1-w,Math.max(0,cx-w/2)),y=Math.min(1-h,Math.max(0,cy-h/2));
+ return `width:${100/w}%;left:${-x/w*100}%;top:${-y/h*100}%`};
+const VID={};
+const card=(e,title)=>{const vid=e.clip&&(VID[e.name]||!e.photo);
+ const pic=vid?`<video class="main" src="/api/visitpairs/clip?day=${D.day}&n=${e.name}" autoplay loop muted playsinline></video>`
+  :e.photo?`<div class="zoom" title="щелчок — весь кадр" onclick="this.classList.toggle('whole')"><img class="pic" style="${fz(e)}" src="/api/visitpairs/file?day=${D.day}&f=${encodeURIComponent(e.photo)}"></div>`
+  :`<img class="main" src="${ev(D.day,e)}">`;
+ return `<div class="ev"><h3 class="${e.kind}">${title} — ${e.kind==='in'?'вошёл':'вышел'} в ${e.clock.slice(11,19)}</h3>${pic}
+ ${e.clip&&e.photo?`<button class="vb" onclick="VID['${e.name}']=${!vid};draw()">${vid?'показать фото':'показать видео (если в рамке пусто)'}</button>`:''}
+ <div class="strip">${strip(D.day,e)}</div></div>`};
 async function load(){D=await (await fetch('/api/idcheck?day='+day)).json();i=D.items.findIndex(x=>!(x.id in D.answers));if(i<0)i=D.items.length;draw()}
 function draw(){const N=D.items.length,done=Object.keys(D.answers).length;cnt.textContent=`${D.day}: отвечено ${done} из ${N}`;
  if(!N){m.innerHTML='<div class="q">Сомнительных событий нет.</div>';return}
@@ -79,11 +91,40 @@ def items(root, day):
     views = root / 'data' / 'live' / 'event_views' / day
     clips = root / 'data' / 'live' / 'clips_seg' / day
 
+    photos = {}
+    for line in open(root / 'data' / 'live' / 'events_cam1.jsonl', encoding='utf-8'):
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if e.get('engine') == 'doorseg_c+zones' and e['clock'].replace('-', '').startswith(day):
+            photos['%s_%s_%.1f' % (e['kind'], e['clock'][11:19].replace(':', ''), float(e['t']))] = e.get('photo')
+    bp = root / 'data' / 'visits' / day / 'photo_boxes.json'
+    boxes = read(bp, {})
+
+    def focus(key):
+        """the green box the live door drew on the photo, as fractions (same cache as /visitpairs)"""
+        k = key.split('_')[-1]
+        if k not in boxes and photos.get(key) and Path(photos[key]).exists():
+            import cv2, numpy as np
+            img, box = cv2.imread(photos[key]), None
+            if img is not None:
+                m = (np.abs(img.astype(np.int16) - (60, 220, 60)).max(axis=2) < 40).astype(np.uint8)
+                cn, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                if cn:
+                    x, y, w, h = cv2.boundingRect(max(cn, key=cv2.contourArea))
+                    if w > 10 and h > 30:
+                        H, W = img.shape[:2]
+                        box = [round(x / W, 4), round(y / H, 4), round((x + w) / W, 4), round((y + h) / H, 4)]
+            boxes[k] = box
+        return boxes.get(k)
+
     def info(key):
         m = read(views / key / 'manifest.json', {})
         e = m.get('event', {})
         return dict(name=key, kind=e.get('kind', key.split('_')[0]), clock=e.get('clock', ''), t=e.get('t'),
-                    views=[v['path'] for v in m.get('views', [])], clip=(clips / (key + '.mp4')).exists())
+                    views=[v['path'] for v in m.get('views', [])], clip=(clips / (key + '.mp4')).exists(),
+                    photo=photos.get(key), focus=focus(key))
     last = {}                                       # visit -> its previous event, for the repeat questions
     out = []
     for x in ident:
@@ -105,6 +146,12 @@ def items(root, day):
                             prev=info(last[x['visit']]) if x.get('visit') in last else None))
         if x.get('visit'):
             last[x['visit']] = k
+    try:
+        from storage import atomic_json
+        bp.parent.mkdir(parents=True, exist_ok=True)
+        atomic_json(bp, boxes)
+    except Exception:
+        pass
     return out
 
 
