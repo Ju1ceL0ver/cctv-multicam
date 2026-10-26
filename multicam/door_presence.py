@@ -17,6 +17,7 @@ DUP_MIN_S, DUP_MAX_S = 10.0, 600.0      # closer entries are two people walking 
 SAME_TRACK = .85                        # ... unless near-identical (20.10: one person's copies .82-.91, two people <= .69)
 GROUP_S = 6.0                           # exits this close are one group
 RETURN_S = 300.0                        # an entry this soon after a clear exit of the same person: the visit goes on
+LOW, LOW_MARGIN = .65, .10                # 26.10: LOW < threshold lets a lone exit take the best entry; tried .5 on 24.10 -- 2 of 5 new links wrong, off
 SOLE = .55                              # 22.10: the only fitting person inside needs less likeness (owner 1, 21.10: 0.62)
 REPEAT_OUT_S = 60.0                     # a near-identical exit this soon after a linked one: the door counted it twice
 
@@ -119,6 +120,10 @@ def match(events,vectors,threshold=.65,margin=.06,force_best=False):
                 b=max(fit,key=lambda j:S[a,j])
                 if S[a,b]>=SOLE and all(twin(b,j) for j in fit if j!=b) and b not in pick:
                     pick[a]=b                            # the only person inside it can be
+                elif LOW<threshold and S[a,b]>=LOW and b not in pick:
+                    rest=[S[a,j] for j in fit if j!=b and not twin(b,j)]+[S[o,b] for o in range(len(live)) if o!=a]
+                    if S[a,b]-max(rest+[-1.])>=LOW_MARGIN:
+                        pick[a]=b                        # front at the entry, back at the exit: often 0.5-0.65
         for a,(x,p) in enumerate(zip(live,pick)):
             if p is None:continue
             others=[S[a,j] for j in range(len(entries)) if j!=p and not twin(p,j)]
