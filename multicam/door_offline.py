@@ -43,7 +43,7 @@ def files(day, only=None):
 
 
 def main(day, only=None):
-    out = ROOT / 'data' / 'door_offline' / day
+    out = ROOT / 'data' / 'door_offline' / (day + os.environ.get('RA_OFFLINE_TAG', ''))
     out.mkdir(parents=True, exist_ok=True)
     done_p = out / 'done.json'
     done = json.load(open(done_p)) if done_p.exists() else []
@@ -57,7 +57,8 @@ def main(day, only=None):
         env.update(PYTHONIOENCODING='utf-8', RA_ROLE_DEVICE='cpu', RA_ROLE_THREADS='3', RA_LIVE_OUT=str(out),
                    RA_SOURCE_T0='%.3f' % t0)
         a = time.time()
-        r = subprocess.run([PY, '-X', 'faulthandler', str(ROOT / 'door_live_seg.py'), '--source', str(f)], cwd=str(ROOT),
+        script = os.environ.get('RA_DOOR_SCRIPT', 'door_live_seg.py')     # 27.10: a candidate version, never the live file
+        r = subprocess.run([PY, '-X', 'faulthandler', str(ROOT / script), '--source', str(f)], cwd=str(ROOT),
                            env=env, stdout=logf, stderr=subprocess.STDOUT)
         logf.write('%s %s t0 %s %.0f s video in %.0f s, exit %d\n' % (time.strftime('%H:%M:%S'), f.name,
                    time.strftime('%H:%M:%S', time.localtime(t0)), dur, time.time() - a, r.returncode)); logf.flush()

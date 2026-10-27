@@ -162,8 +162,13 @@ def main(until='21:00', source=None):
                 ke = int(round(e['t'] * 12.5))
                 if ke > k - LAG / TICK:                     # not final yet
                     continue
-                if any(x['kind'] == e['kind'] and str(x['w']) == str(e['w']) and abs(x['tick'] - ke) <= 750 for x in told) or \
-                        any(x['kind'] == e['kind'] and abs(x['tick'] - ke) <= 25 for x in told):
+                # 27.10: the same crossing again from the next recomputation -- the same track repeating its last kind
+                # (a track cannot go in twice without going out), or the same track and kind within 2 s. The old
+                # "any track, same kind, 2 s" also dropped the second of two people walking in together: /doorside
+                # as the live loop really counts was train 0.859 / test 0.875; this rule 0.943 / 0.957.
+                mine = [x for x in told if str(x['w']) == str(e['w'])]
+                if (mine and mine[-1]['kind'] == e['kind']) or \
+                        any(x['kind'] == e['kind'] and abs(x['tick'] - ke) <= 25 for x in mine):
                     continue
                 tw = t_of.get(ke) or t_of.get(min(t_of, key=lambda x: abs(x - ke))) if t_of else time.time()
                 ev = {'kind': e['kind'], 't': float(tw), 'w': str(e['w']), 'tracks': [str(e['w'])], 'tick': ke,
