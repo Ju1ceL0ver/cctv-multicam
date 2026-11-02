@@ -29,7 +29,10 @@ PAGE = r'''<!doctype html><html lang="ru"><head><meta charset="utf-8">
 .ev .main{width:100%;max-height:44vh;object-fit:contain;background:#000;border-radius:8px;display:block}
 .zoom{position:relative;overflow:hidden;aspect-ratio:16/9;width:100%;border-radius:8px;background:#000;cursor:zoom-in}
 .zoom>.pic{position:absolute;max-width:none}.zoom.whole>.pic{width:100%!important;left:0!important;top:0!important}
-.vb{margin-top:6px;padding:6px 12px;background:#2a2a2a;color:var(--fg);border:1px solid #444;border-radius:8px;cursor:pointer}
+.cuts{display:flex;gap:6px;justify-content:center;background:#000;border-radius:8px;padding:6px}
+.cuts img{height:40vh;max-width:24%;object-fit:contain}
+.vb.on{border-color:#fff}
+.vb{margin:6px 6px 0 0;padding:6px 12px;background:#2a2a2a;color:var(--fg);border:1px solid #444;border-radius:8px;cursor:pointer}
 .strip{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}.strip img{height:150px;max-width:90px;object-fit:contain;background:#000;border-radius:6px}
 .k{display:inline-block;background:#fff;color:#000;border-radius:6px;padding:0 8px;font-weight:800;margin-right:6px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
@@ -49,25 +52,29 @@ const strip=(d,e)=>(e.views||[]).map(f=>`<img src="/api/visitpairs/evview?day=${
 const fz=(e)=>{const b=e.focus;if(!b)return 'width:100%;left:0;top:0';const bh=b[3]-b[1],cx=(b[0]+b[2])/2,cy=(b[1]+b[3])/2;
  const h=Math.min(1,Math.max(.3,1.7*bh)),w=h,x=Math.min(1-w,Math.max(0,cx-w/2)),y=Math.min(1-h,Math.max(0,cy-h/2));
  return `width:${100/w}%;left:${-x/w*100}%;top:${-y/h*100}%`};
-const VID={};
-const card=(e,title)=>{const vid=e.clip&&(VID[e.name]||!e.photo);
- const pic=vid?`<video class="main" src="/api/visitpairs/clip?day=${D.day}&n=${e.name}" autoplay loop muted playsinline></video>`
-  :e.photo?`<div class="zoom" title="щелчок — весь кадр" onclick="this.classList.toggle('whole')"><img class="pic" style="${fz(e)}" src="/api/visitpairs/file?day=${D.day}&f=${encodeURIComponent(e.photo)}"></div>`
+const VID={},FRM={};
+// 03.11 owner: the frame photo is often off the event (the box on an empty spot) - the person's own cut-outs are the
+// picture, big; the frame and the clip only on buttons
+const card=(e,title)=>{const vs=e.views||[],how=VID[e.name]?'vid':FRM[e.name]?'frm':'cut';
+ const pic=how==='vid'?`<video class="main" src="/api/visitpairs/clip?day=${D.day}&n=${e.name}" autoplay loop muted playsinline></video>`
+  :how==='frm'&&e.photo?`<div class="zoom" title="щелчок — весь кадр" onclick="this.classList.toggle('whole')"><img class="pic" style="${fz(e)}" src="/api/visitpairs/file?day=${D.day}&f=${encodeURIComponent(e.photo)}"></div>`
+  :vs.length?`<div class="cuts">${vs.slice(0,4).map(f=>`<img src="/api/visitpairs/evview?day=${D.day}&n=${e.name}&f=${f}">`).join('')}</div>`
   :`<img class="main" src="${ev(D.day,e)}">`;
+ const b=(k,t,on)=>`<button class="vb${on?' on':''}" onclick="VID['${e.name}']=${k==='vid'};FRM['${e.name}']=${k==='frm'};draw()">${t}</button>`;
  return `<div class="ev"><h3 class="${e.kind}">${title} — ${e.kind==='in'?'вошёл':'вышел'} в ${e.clock.slice(11,19)}</h3>${pic}
- ${e.clip&&e.photo?`<button class="vb" onclick="VID['${e.name}']=${!vid};draw()">${vid?'показать фото':'показать видео (если в рамке пусто)'}</button>`:''}
- <div class="strip">${strip(D.day,e)}</div></div>`};
+ <div>${b('cut','человек',how==='cut')}${e.photo?b('frm','кадр',how==='frm'):''}${e.clip?b('vid','видео',how==='vid'):''}</div>
+ ${vs.length>4&&how==='cut'?`<div class="strip">${vs.slice(4).map(f=>`<img src="/api/visitpairs/evview?day=${D.day}&n=${e.name}&f=${f}">`).join('')}</div>`:''}</div>`};
 async function load(){D=await (await fetch('/api/idcheck?day='+day)).json();i=D.items.findIndex(x=>!(x.id in D.answers));if(i<0)i=D.items.length;draw()}
 function draw(){const N=D.items.length,done=Object.keys(D.answers).length;cnt.textContent=`${D.day}: отвечено ${done} из ${N}`;
  if(!N){m.innerHTML='<div class="q">Сомнительных событий нет.</div>';return}
  if(i>=N){m.innerHTML=`<div class="q">Готово — все ${N} вопросов отвечены. Можно листать назад ←.</div>`;return}
  const x=D.items[i],a=(D.answers[x.id]||{}).answer;let h='',opts=[];
- if(x.type==='link'){h=`<div class="q">Это один и тот же человек? <span class="mut">(система связала, похожесть ${x.score})</span></div><div class="row">${card(x.event,'Выход')}${card(x.entry,'Вход')}</div>`;
+ if(x.type==='link'){h=`<div class="q">Слева и справа — один и тот же человек?</div><div class="row">${card(x.event,'Выход')}${card(x.entry,'Вход')}</div>`;
   opts=[['1','Да, тот же'],['2','Нет, разные'],['3','Не понять']]}
- else if(x.type==='orphan'){h=`<div class="q">Кто это вышел? <span class="mut">(система не нашла пару)</span></div><div class="row">${card(x.event,'Выход')}${x.cands.map((c,j)=>card(c,'Внутри '+(j+1))).join('')}</div>`;
-  opts=x.cands.map((c,j)=>[String(j+1),'Это '+(j+1)]).concat([['0','Никто из них (вход пропущен)'],['x','Никто не выходил']])}
- else {h=`<div class="q">${x.event.kind==='in'?'Вход':'Выход'} не засчитан как повтор. Верно? <span class="mut">(${x.why})</span></div><div class="row">${card(x.event,'Это событие')}${x.prev?card(x.prev,'Его прошлое событие'):''}</div>`;
-  opts=[['1','Да, повтор того же прохода'],['2','Нет, это новый настоящий проход'],['x','Никто не проходил']]}
+ else if(x.type==='orphan'){h=`<div class="q">Кто из людей справа — тот, что вышел (первый слева)?</div><div class="row">${card(x.event,'Выход')}${x.cands.map((c,j)=>card(c,'Внутри '+(j+1))).join('')}</div>`;
+  opts=x.cands.map((c,j)=>[String(j+1),'Это '+(j+1)]).concat([['0','Никто из них'],['x','Слева никого нет']])}
+ else {h=`<div class="q">Слева и справа — один и тот же человек?</div><div class="row">${card(x.event,'Это событие')}${x.prev?card(x.prev,'Его прошлое событие'):''}</div>`;
+  opts=[['1','Да, тот же'],['2','Нет, разные'],['x','Слева никого нет']]}
  m.innerHTML=h+`<div class="acts">${opts.map(([k,t])=>`<button class="${a===k?'on':''}" onclick="say('${k}')"><span class="k">${k.toUpperCase()}</span>${t}</button>`).join('')}</div>
  <div class="nav"><button onclick="go(-1)">← назад</button><button onclick="go(1)">пропустить →</button></div>`;scrollTo(0,0)}
 function go(d){i=Math.max(0,Math.min(D.items.length,i+d));draw()}
