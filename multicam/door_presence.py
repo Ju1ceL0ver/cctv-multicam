@@ -20,6 +20,8 @@ RETURN_S = 300.0                        # an entry this soon after a clear exit 
 LOW, LOW_MARGIN = .57, .05                # 27.10 owner /idcheck 24.10: a lone exit's best open entry at .57-.65 was right 5/5,
                                           # a missed entry's best candidate .29-.55 (0.5 on 26.10 gave 2 wrong of 5)
 MIN_VIEWS = 3                             # 27.10: near-identity merges need >= 3 views on both sides (11:39:05 had one)
+STRONG = .66                            # 03.11 owner /idcheck 24.10-01.11: a lone exit's best open entry at >= .66 was right
+                                        # 15/15 (none of 'nobody of them' above .644) -- taken even when a rival is close
 SOLE = .55                              # 22.10: the only fitting person inside needs less likeness (owner 1, 21.10: 0.62)
 REPEAT_OUT_S = 60.0                     # a near-identical exit this soon after a linked one: the door counted it twice
 
@@ -148,7 +150,8 @@ def match(events,vectors,threshold=.65,margin=.06,force_best=False):
             if p is None:continue
             others=[S[a,j] for j in range(len(entries)) if j!=p and not twin(p,j)]
             rival=max(others+list(np.delete(S[:,p],a))+[-1.])
-            if force_best or S[a,p]-rival>=margin:chosen[x['key']]=entries[p]
+            strong=S[a,p]>=STRONG and S[a,p]>=S[a].max() and S[a,p]>=S[:,p].max()
+            if force_best or strong or S[a,p]-rival>=margin:chosen[x['key']]=entries[p]
         for x in primary:
             rank=ranks[x['key']];k=chosen.get(x['key'])
             gap=rank[0]['score']-rank[1]['score'] if len(rank)>1 else None
