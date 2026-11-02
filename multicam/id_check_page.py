@@ -71,7 +71,7 @@ function draw(){const N=D.items.length,done=Object.keys(D.answers).length;cnt.te
  const x=D.items[i],a=(D.answers[x.id]||{}).answer;let h='',opts=[];
  if(x.type==='link'){h=`<div class="q">Слева и справа — один и тот же человек?</div><div class="row">${card(x.event,'Выход')}${card(x.entry,'Вход')}</div>`;
   opts=[['1','Да, тот же'],['2','Нет, разные'],['3','Не понять']]}
- else if(x.type==='orphan'){h=`<div class="q">Кто из людей справа — тот, что вышел (первый слева)?</div><div class="row">${card(x.event,'Выход')}${x.cands.map((c,j)=>card(c,'Внутри '+(j+1))).join('')}</div>`;
+ else if(x.type==='orphan'){h=`<div class="q">Кто из людей справа вышел (он первый слева)? <span class="mut">Каждый человек показан один раз.</span></div><div class="row">${card(x.event,'Выход')}${x.cands.map((c,j)=>card(c,'Внутри '+(j+1))).join('')}</div>`;
   opts=x.cands.map((c,j)=>[String(j+1),'Это '+(j+1)]).concat([['0','Никто из них'],['x','Слева никого нет']])}
  else {h=`<div class="q">Слева и справа — один и тот же человек?</div><div class="row">${card(x.event,'Это событие')}${x.prev?card(x.prev,'Его прошлое событие'):''}</div>`;
   opts=[['1','Да, тот же'],['2','Нет, разные'],['x','Слева никого нет']]}
@@ -79,7 +79,7 @@ function draw(){const N=D.items.length,done=Object.keys(D.answers).length;cnt.te
  <div class="nav"><button onclick="go(-1)">← назад</button><button onclick="go(1)">пропустить →</button></div>`;scrollTo(0,0)}
 function go(d){i=Math.max(0,Math.min(D.items.length,i+d));draw()}
 function say(k){const x=D.items[i];if(!x)return;D.answers[x.id]={answer:k};
- fetch('/api/idcheck',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({day:D.day,item:x.id,answer:k})});
+ fetch('/api/idcheck',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({day:D.day,item:x.id,answer:k,cand:x.type==='orphan'&&x.cands[+k-1]?x.cands[+k-1].name:''})});
  i++;while(i<D.items.length&&(D.items[i].id in D.answers))i++;draw()}
 document.onkeydown=(e)=>{if(!D)return;const x=D.items[i];if(e.key==='ArrowLeft')return go(-1);if(e.key==='ArrowRight')return go(1);
  if(!x)return;let k=e.key.toLowerCase();if(k==='ч')k='x';
@@ -132,10 +132,16 @@ def items(root, day):
         return dict(name=key, kind=e.get('kind', key.split('_')[0]), clock=e.get('clock', ''), t=e.get('t'),
                     views=[v['path'] for v in m.get('views', [])], clip=(clips / (key + '.mp4')).exists(),
                     photo=photos.get(key), focus=focus(key))
+    person = {x['key']: x.get('person') or x.get('visit') for x in ident if x.get('person') or x.get('visit')}
+    pres_t = lambda key: float(key.split('_')[-1])
     last = {}                                       # visit -> its previous event, for the repeat questions
     out = []
     for x in ident:
         k, p = x['key'], pres.get(x['key'], {})
+        if x.get('role') == 'staff':                # 03.11 owner: staff do not enter the customer count - no questions
+            if x.get('visit'):
+                last[x['visit']] = k
+            continue
         cands = p.get('candidates') or []
         if x['kind'] == 'out' and x.get('entry') and x['status'] == 'matched':
             score = cands[0]['score'] if cands else None
@@ -143,9 +149,17 @@ def items(root, day):
             if score is not None and (score < LOW_SCORE or (gap is not None and gap < LOW_MARGIN)):
                 out.append(dict(id='link:' + k, type='link', event=info(k), entry=info(x['entry']), score=round(score, 2)))
         elif x['kind'] == 'out' and not x.get('visit'):
-            if cands:
-                out.append(dict(id='orphan:' + k, type='orphan', event=info(k),
-                                cands=[info(c['entry_event']) for c in cands[:4]]))
+            # 03.11 owner: the same person entered three times showed as three people - one card per person
+            # (its latest entry), up to 4 people
+            seen, pick = {}, []
+            for c in cands:
+                who = person.get(c['entry_event'], c['entry_event'])
+                if who not in seen:
+                    seen[who] = len(pick); pick.append(c['entry_event'])
+                elif pres_t(c['entry_event']) > pres_t(pick[seen[who]]):
+                    pick[seen[who]] = c['entry_event']
+            if pick:
+                out.append(dict(id='orphan:' + k, type='orphan', event=info(k), cands=[info(c) for c in pick[:4]]))
         elif x.get('count') is False and x.get('role') != 'staff':
             why = {'repeat_entry': 'тот же человек уже внутри', 'return': 'вернулся меньше чем через 5 минут',
                    'repeat_exit': 'тот же выход дважды', 'matched': 'у визита будет выход позже'}.get(x['status'], x['status'])
@@ -192,6 +206,8 @@ def register(app, root):
         with LOCK:
             a = json.load(open(p, encoding='utf-8')) if p.exists() else {}
             a[item] = {'answer': ans, 'at': time.strftime('%Y-%m-%d %H:%M:%S')}
+            if b.get('cand'):                       # the chosen entry event itself: the card order may change
+                a[item]['cand'] = str(b['cand'])
             p.parent.mkdir(parents=True, exist_ok=True)
             atomic_json(p, a)
         return jsonify({'ok': True, 'n': len(a)})
