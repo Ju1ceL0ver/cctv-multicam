@@ -188,7 +188,9 @@ def main(until='21:00', source=None):
                 tape.ask(dict(ev), LE.key_of(ev))
                 stream.events.append((time.time(), ev))
                 log('event %s %s (track %s)' % (ev['kind'], ev['clock'][11:], ev['w']))
-            told = [x for x in told if x['tick'] >= k_cut]
+            # 28.10: told is remembered 10 min, not KEEP_S: a track whose start fell out of the rows window was decided
+            # again ~100 s later as a fresh "in" (24.10 replay, track 253, 15:05:46 and 15:06:03)
+            told = [x for x in told if x['tick'] >= k - int(600 / TICK)]
         if time.time() - last_health > 60:
             last_health = time.time()
             behind = time.time() - tk
