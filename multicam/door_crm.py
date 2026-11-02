@@ -15,6 +15,11 @@ reboot -- the keeper starts this again) never sends a card twice and never forge
 retried (it would not fix itself) and is logged. Days in the past are not sent: `since` is set when the sender first
 starts (or by --since).
 
+03.11 owner: the count by visit. With data/live/crm/count_mode.txt = "visit" a card waits for the visit IDs
+(records/identity_<day>.json, door_event_feats): count true -> sent, count false (the same person's repeat, a
+re-entry, an exit before a return) -> not sent ('visit_skip'), decided only once the line is final. No decision within
+ID_WAIT (the IDs down, after 21:40) -> sent as before. "raw" (or no file) -> every event, as before: the rollback.
+
 usage: door_crm.py [--dry] [--since UNIX_TIME]      (the keeper runs it when keeper_plan.json has "crm": true)
 -> data/live/crm/state.json, data/live/crm/crm_outbox/ (what the CRM was given), data/live/crm/door_crm.log"""
 import json
@@ -32,6 +37,7 @@ LIVE = Path(os.environ.get('RA_LIVE_OUT') or ROOT / 'data' / 'live')
 RA = Path(os.environ.get('RA_RETAIL_ROOT') or ROOT.parent / 'retail_analytics')
 OUT = LIVE / 'crm'
 ROLE_WAIT = 120.0
+ID_WAIT = 600.0
 RETRY = 60.0
 POLL = 3.0
 
@@ -84,6 +90,29 @@ def role_of(e, updates, waited):
     return 'customer', 0.0
 
 
+def count_mode():
+    try:
+        return (OUT / 'count_mode.txt').read_text(encoding='utf-8').strip() or 'raw'
+    except OSError:
+        return 'raw'
+
+
+def visit_counts(days):
+    """event key -> count (True / False) of the final visit ID lines"""
+    out = {}
+    for d in days:
+        p = ROOT / 'data' / 'live' / 'records' / ('identity_%s.json' % d)
+        try:
+            lines, built = json.load(open(p, encoding='utf-8')), p.stat().st_mtime
+        except (OSError, ValueError):
+            continue
+        for x in lines:                                # final, or rebuilt after its group closed (a quiet hour)
+            done = x.get('final') or built > float(x['key'].split('_')[-1]) + 10
+            if done and x.get('count') is not None:
+                out[x['key']] = bool(x['count'])
+    return out
+
+
 def crossing(e, role, p_staff):
     """the old counter's CrossingEvent, as crm_sink.card_from_event reads it"""
     return SimpleNamespace(event='entry' if e['kind'] == 'in' else 'exit', unmatched=False, role=role,
@@ -132,9 +161,11 @@ def main(dry=False, since=None, once=False):
         updates = {}
         for d in sorted(days):
             updates.update(LE.role_updates(d))
+        mode = count_mode()
+        counts = visit_counts(sorted(days)) if mode == 'visit' else {}
         for e in sorted(evs, key=lambda x: float(x['t'])):
             c = st['cards'].get(e['_key'])
-            if c and c['status'] in ('sent', 'rejected', 'skipped', 'dry_run'):
+            if c and c['status'] in ('sent', 'rejected', 'skipped', 'dry_run', 'visit_skip'):
                 continue
             if c and c['status'] == 'retry' and now - c.get('tried', 0) < RETRY:
                 continue
@@ -142,6 +173,19 @@ def main(dry=False, since=None, once=False):
             r = role_of(e, updates, now - first_seen[e['_key']])
             if r is None:
                 continue
+            by = 'raw'
+            if mode == 'visit' and not c:
+                v = counts.get(e['_key'])
+                if v is None and now - first_seen[e['_key']] < ID_WAIT:
+                    continue
+                if v is False:
+                    st['cards'][e['_key']] = {'status': 'visit_skip', 'kind': e['kind'], 'clock': e.get('clock'),
+                                              'at': time.strftime('%H:%M:%S')}
+                    save_state(st)
+                    log('visit_skip %s %s (the same visit)' % (e['kind'], e.get('clock', '')[11:]))
+                    continue
+                by = 'visit' if v else 'no_id'
+
             card = held.get(e['_key']) or card_from_event(crossing(e, *r), crm)
             if card is None:
                 st['cards'][e['_key']] = {'status': 'skipped', 'at': time.strftime('%H:%M:%S')}
@@ -150,7 +194,7 @@ def main(dry=False, since=None, once=False):
             ok = s._post(card)
             rec = {'status': 'dry_run' if dry else 'sent' if ok else 'retry', 'role': r[0], 'kind': e['kind'],
                    'clock': e.get('clock'), 'tried': now, 'tries': (c or {}).get('tries', 0) + 1,
-                   'at': time.strftime('%H:%M:%S'), 'error': '' if ok else s.last_error}
+                   'at': time.strftime('%H:%M:%S'), 'error': '' if ok else s.last_error, 'by': (c or {}).get('by', by)}
             if not ok and not dry and card.record is not None:
                 try:                                   # the sink marks a 4xx 'failed' in its outbox: never retried
                     if json.loads(Path(card.record).read_text(encoding='utf-8')).get('status') == 'failed':
