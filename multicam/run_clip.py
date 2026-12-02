@@ -1,6 +1,7 @@
 """Association on one detected clip: people, visits, identity score (if GT exists).
 
-usage: run_clip.py CLIP [TAG]"""
+usage: run_clip.py CLIP [TAG] [--paired-splits]"""
+import argparse
 import sys, os, json, numpy as np
 ROOT = os.path.dirname(os.path.abspath(__file__)); os.chdir(ROOT); sys.path.insert(0, ROOT)
 from person3d import Camera, place
@@ -8,11 +9,17 @@ from fusion2 import build, fuse, visits, REG
 from clipdata import load
 from eval_ids import evaluate
 
-clip = sys.argv[1]; tag = sys.argv[2] if len(sys.argv) > 2 else 'yolo26x-seg'
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('clip')
+parser.add_argument('tag', nargs='?', default='yolo26x-seg')
+parser.add_argument('--paired-splits', action='store_true')
+args = parser.parse_args()
+clip, tag = args.clip, args.tag
 dets, feats, meta, embs = load(clip, tag)
 calib = json.load(open('data/calib_final.json'))
 cams = {c: Camera(c, calib) for c in ('cam1', 'cam2')}
-per_cam, stats = build(cams, dets, feats, embs, meta.get('clean'))
+per_cam, stats = build(cams, dets, feats, embs, meta.get('clean'),
+                       pilot_stride=meta.get('stride', 1) if args.paired_splits else None)
 segs, people, cross = fuse(per_cam)
 items = per_cam['cam1'] + per_cam['cam2']
 owner = {s: pid for pid, p in enumerate(people) for s in p['segments']}
@@ -34,6 +41,8 @@ out = {'clip': clip, 'tag': tag, 'start': meta['start'],
        'people': [{'id': pid, 't': p['t'].round(2).tolist(), 'xy': p['xy'].round(3).tolist(), 'cams': p['cams'],
                    'height_m': None if not np.isfinite(p['h']) else round(float(p['h']), 2)} for pid, p in enumerate(people)],
        'visits': V}
+if args.paired_splits:
+    out['association'] = 'paired_splits_v1'
 positions = place(cams, REG, dets)
 # Keep detection provenance for window seams and visit crops; no tracking decisions change.
 for pid, person in enumerate(out['people']):

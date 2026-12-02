@@ -179,7 +179,8 @@ def track_camera(d, feat, fps=25.0, high=0.5, max_age_s=None, min_len=8, emb=Non
 SPLIT_THR = 1.1
 
 
-def split_on_appearance_change(d, feat, track, fps=25.0, win_s=1.0, thr=1.1, emb=None):
+def split_on_appearance_change(d, feat, track, fps=25.0, win_s=1.0, thr=1.1, emb=None,
+                               embedding_threshold=None, min_piece=8):
     """Cut a track where the clothing colour changes abruptly and stays changed.
 
     Two people swapping ids inside one track is the tracker's worst failure;
@@ -191,7 +192,7 @@ def split_on_appearance_change(d, feat, track, fps=25.0, win_s=1.0, thr=1.1, emb
     t = d[track, 0]
     if emb is not None and len(emb):
         F = unit(emb[track].astype(np.float32)) * 30.0            # /30 in the score restores cosine units
-        thr = load_gates().get('split', 0.45)
+        thr = load_gates().get('split', 0.45) if embedding_threshold is None else embedding_threshold
     else:
         F = feat[track][:, APP_IDX] * APP_W
     w = int(win_s * fps)
@@ -214,4 +215,78 @@ def split_on_appearance_change(d, feat, track, fps=25.0, win_s=1.0, thr=1.1, emb
     for c in cuts:
         pieces.append(track[prev:c]); prev = c
     pieces.append(track[prev:])
-    return [p for p in pieces if len(p) >= 8]
+    return [p for p in pieces if len(p) >= min_piece]
+
+
+def split_paired_changes(d, feat, tracks, emb, clean, fps):
+    """Cut reciprocal appearance changes around a close encounter in one camera."""
+    if emb is None or clean is None:
+        return tracks
+    proposed = []
+    for i, track in enumerate(tracks):
+        parts = split_on_appearance_change(d, feat, track, fps=fps, win_s=2, emb=emb,
+                                           embedding_threshold=.90, min_piece=1)
+        offset = 0
+        for before, after in zip(parts, parts[1:]):
+            offset += len(before)
+            if min(len(before), len(after)) >= 8:
+                proposed.append((i, offset, float(d[after[0], 0])))
+
+    def descriptors(track, cut):
+        t = d[track, 0]
+        before = track[(t >= cut - 6) & (t < cut - .35) & clean[track]]
+        after = track[(t >= cut + .35) & (t <= cut + 6) & clean[track]]
+        if min(len(before), len(after)) < 3:
+            return None
+        return unit(np.stack([emb[k].mean(0) for k in (before, after)]))
+
+    def close(left, right, cut):
+        a, b = (track[np.abs(d[track, 0] - cut) <= 1.5] for track in (left, right))
+        _, ia, ib = np.intersect1d(d[a, 0], d[b, 0], return_indices=True)
+        a, b = d[a[ia], 1:5], d[b[ib], 1:5]
+        distance = np.linalg.norm((a[:, :2] + a[:, 2:] - b[:, :2] - b[:, 2:]) / 2, axis=1)
+        scale = np.maximum(a[:, 3] - a[:, 1], b[:, 3] - b[:, 1])
+        return int((distance <= scale).sum()) >= 2
+
+    def refine(a, b, cut, left, right):
+        models = unit(np.stack([left[0] + right[1], right[0] + left[1]]))
+        delta = models[0] - models[1]
+        vectors = []
+        for track, direction in ((a, -1), (b, 1)):
+            indices = track[(np.abs(d[track, 0] - cut) <= 1.5) & clean[track]]
+            vectors.extend(zip(d[indices, 0], direction * (unit(emb[indices]) @ delta)))
+        if sum(s < -.10 for _, s in vectors) < 2 or sum(s > .10 for _, s in vectors) < 2:
+            return cut
+        times = np.array([t for t, _ in vectors])
+        evidence = np.array([s for _, s in vectors])
+        # Positive evidence belongs after the exchange. Prefer the prior cut
+        # whenever a run of unobserved frames leaves the location ambiguous.
+        return min(np.unique(np.r_[times, cut]),
+                   key=lambda t: (float(evidence[times < t].sum()), abs(t - cut)))
+
+    links = {i: [] for i in range(len(proposed))}
+    for i, (a, _, ta) in enumerate(proposed):
+        for j, (b, _, tb) in enumerate(proposed[i + 1:], i + 1):
+            if a == b or abs(ta - tb) > max(.25, 1.1 / fps):
+                continue
+            cut = (ta + tb) / 2
+            if not close(tracks[a], tracks[b], cut):
+                continue
+            left, right = (descriptors(tracks[k], cut) for k in (a, b))
+            if left is None or right is None:
+                continue
+            crossed = np.array([left[0] @ right[1], right[0] @ left[1]])
+            straight = np.array([left[0] @ left[1], right[0] @ right[1]])
+            if min(crossed) >= .55 and max(crossed) >= .80 and min(crossed - straight) >= .10:
+                boundary = refine(tracks[a], tracks[b], cut, left, right)
+                links[i].append((j, boundary))
+                links[j].append((i, boundary))
+    cuts = {}
+    for i, neighbors in links.items():
+        if len(neighbors) == 1 and len(links[neighbors[0][0]]) == 1:
+            track, proposed_offset, _ = proposed[i]
+            offset = int(np.searchsorted(d[tracks[track], 0], neighbors[0][1]))
+            if not 8 <= offset <= len(tracks[track]) - 8:
+                offset = proposed_offset
+            cuts.setdefault(track, set()).add(offset)
+    return [part for i, track in enumerate(tracks) for part in np.split(track, sorted(cuts.get(i, ())))]

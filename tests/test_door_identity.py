@@ -53,8 +53,9 @@ def test_inventory_never_reuses_departed_id_for_new_entry():
 def test_unresolved_exit_marks_inventory_uncertain_and_forcing_is_explicit():
     from door_presence import match
     events=[event('a',0,'in',1),event('b',2,'in',2),event('c',10,'out'),event('d',20,'out')]
-    alike=np.array([[.8,.6]])                   # two look-alikes: 0.8 to each other, below SAME_TRACK
-    vectors={'a':np.array([[1.,0.]]),'b':alike,'c':np.array([[.95,.312]]),'d':np.array([[.95,.312]])}
+    alike=np.array([[.8,.6,0.]])                # two look-alikes: 0.8 to each other, below SAME_TRACK
+    exit_=np.array([[.6,.2,.775]])              # .6 to both: below STRONG, no LOW margin -> unresolved
+    vectors={'a':np.array([[1.,0.,0.]]),'b':alike,'c':exit_,'d':exit_}
     result=match(events,vectors)
     assert result[2]['status']=='pending'
     assert all(c['presence']=='uncertain' for c in result[3]['candidates'])

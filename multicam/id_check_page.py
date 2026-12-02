@@ -70,11 +70,11 @@ function draw(){const N=D.items.length,done=Object.keys(D.answers).length;cnt.te
  if(i>=N){m.innerHTML=`<div class="q">Готово — все ${N} вопросов отвечены. Можно листать назад ←.</div>`;return}
  const x=D.items[i],a=(D.answers[x.id]||{}).answer;let h='',opts=[];
  if(x.type==='link'){h=`<div class="q">Слева и справа — один и тот же человек?</div><div class="row">${card(x.event,'Выход')}${card(x.entry,'Вход')}</div>`;
-  opts=[['1','Да, тот же'],['2','Нет, разные'],['3','Не понять']]}
+  opts=[['1','Да, тот же'],['2','Нет, разные'],['3','Не понять'],['g','Прохода не было (за стеклом, мимо)']]}
  else if(x.type==='orphan'){h=`<div class="q">Кто из людей справа вышел (он первый слева)? <span class="mut">Каждый человек показан один раз.</span></div><div class="row">${card(x.event,'Выход')}${x.cands.map((c,j)=>card(c,'Внутри '+(j+1))).join('')}</div>`;
-  opts=x.cands.map((c,j)=>[String(j+1),'Это '+(j+1)]).concat([['0','Никто из них'],['x','Слева никого нет']])}
+  opts=x.cands.map((c,j)=>[String(j+1),'Это '+(j+1)]).concat([['0','Никто из них'],['x','Слева никого нет'],['g','Прохода не было (за стеклом, мимо)']])}
  else {h=`<div class="q">Слева и справа — один и тот же человек?</div><div class="row">${card(x.event,'Это событие')}${x.prev?card(x.prev,'Его прошлое событие'):''}</div>`;
-  opts=[['1','Да, тот же'],['2','Нет, разные'],['x','Слева никого нет']]}
+  opts=[['1','Да, тот же'],['2','Нет, разные'],['x','Слева никого нет'],['g','Прохода не было (за стеклом, мимо)']]}
  m.innerHTML=h+`<div class="acts">${opts.map(([k,t])=>`<button class="${a===k?'on':''}" onclick="say('${k}')"><span class="k">${k.toUpperCase()}</span>${t}</button>`).join('')}</div>
  <div class="nav"><button onclick="go(-1)">← назад</button><button onclick="go(1)">пропустить →</button></div>`;scrollTo(0,0)}
 function go(d){i=Math.max(0,Math.min(D.items.length,i+d));draw()}
@@ -82,8 +82,8 @@ function say(k){const x=D.items[i];if(!x)return;D.answers[x.id]={answer:k};
  fetch('/api/idcheck',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({day:D.day,item:x.id,answer:k,cand:x.type==='orphan'&&x.cands[+k-1]?x.cands[+k-1].name:''})});
  i++;while(i<D.items.length&&(D.items[i].id in D.answers))i++;draw()}
 document.onkeydown=(e)=>{if(!D)return;const x=D.items[i];if(e.key==='ArrowLeft')return go(-1);if(e.key==='ArrowRight')return go(1);
- if(!x)return;let k=e.key.toLowerCase();if(k==='ч')k='x';
- const ok=x.type==='link'?['1','2','3']:x.type==='orphan'?x.cands.map((c,j)=>String(j+1)).concat(['0','x']):['1','2','x'];
+ if(!x)return;let k=e.key.toLowerCase();if(k==='ч')k='x';if(k==='п')k='g';
+ const ok=(x.type==='link'?['1','2','3']:x.type==='orphan'?x.cands.map((c,j)=>String(j+1)).concat(['0','x']):['1','2','x']).concat(['g']);
  if(ok.includes(k))say(k)};
 load();
 </script></body></html>'''
@@ -200,7 +200,7 @@ def register(app, root):
         from storage import atomic_json
         b = request.get_json(force=True)
         day, item, ans = str(b.get('day', '')), str(b.get('item', '')), str(b.get('answer', ''))
-        if not day.isdigit() or ':' not in item or ans not in ('0', '1', '2', '3', '4', 'x'):
+        if not day.isdigit() or ':' not in item or ans not in ('0', '1', '2', '3', '4', 'x', 'g'):
             abort(400)
         p = path(day)
         with LOCK:

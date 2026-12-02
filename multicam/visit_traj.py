@@ -73,7 +73,7 @@ def smooth(t, xy, foot=None, step=0.2):
     return grid, xs[:, :2], np.hypot(xs[:, 2], xs[:, 3]), keep
 
 
-def interactions(cust, staff, near=1.2, min_s=10.0, still=0.4, gap_s=3.0):
+def interactions(cust, staff, near=1.2, min_s=10.0, still=0.4, gap_s=3.0, bridge_support_s=0):
     """cust: (grid, xy, speed); staff: {id: (grid, xy, speed)}. Same step on both grids.
     Returns [{staff, start, end, seconds, x, y}]."""
     g, xy, sp = cust
@@ -85,22 +85,32 @@ def interactions(cust, staff, near=1.2, min_s=10.0, still=0.4, gap_s=3.0):
         d = np.linalg.norm(xy[ia] - xys[ib], axis=1)
         on = (d < near) & (sp[ia] < still) & (sps[ib] < still)
         # runs of "on", short holes (occlusion, a step aside) bridged
-        runs, s0, last = [], None, None
-        for k in np.nonzero(on)[0]:
-            if s0 is not None and common[k] - common[last] > gap_s:
-                runs.append((s0, last)); s0 = None
-            if s0 is None:
-                s0 = k
-            last = k
-        if s0 is not None:
-            runs.append((s0, last))
-        for s, e in runs:
-            dur = common[e] - common[s]
-            if dur >= min_s:
-                m = (xy[ia][s:e + 1] + xys[ib][s:e + 1]) / 2
+        active = np.flatnonzero(on)
+        if not len(active):
+            continue
+        step = round(float(np.min(np.diff(common))), 1) if len(common) > 1 else 0
+        # Both input trajectories use the 5 Hz visit grid. Holes can join nearby
+        # evidence, but the time they span does not qualify as contact.
+        step = min(step, .2)
+        gaps = np.diff(common[active])
+        splits = gaps > gap_s + 1e-8
+        if bridge_support_s:
+            # Tolerate small interruptions inside a bout. Longer breaks may join
+            # two sustained bouts, but a brief contact cannot bridge them.
+            breaks = np.flatnonzero(gaps > min(.6, gap_s) + 1e-8)
+            bouts = np.split(active, breaks + 1)
+            duration = [np.minimum(np.diff(common[bout]), step).sum() for bout in bouts]
+            for boundary, before, after in zip(breaks, duration, duration[1:]):
+                splits[boundary] |= min(before, after) + 1e-8 < bridge_support_s
+        for run in np.split(active, np.flatnonzero(splits) + 1):
+            s, e = run[0], run[-1]
+            dur = round(float(common[e] - common[s]), 1)
+            support = round(float(np.minimum(np.diff(common[run]), step).sum()), 1)
+            if support >= min_s:
+                m = (xy[ia[run]] + xys[ib[run]]) / 2
                 out.append({'staff': sid, 'start': float(common[s]), 'end': float(common[e]),
-                            'seconds': round(float(dur), 1), 'x': round(float(m[:, 0].mean()), 2),
-                            'y': round(float(m[:, 1].mean()), 2)})
+                            'seconds': dur, 'near_seconds': support,
+                            'x': round(float(m[:, 0].mean()), 2), 'y': round(float(m[:, 1].mean()), 2)})
     return sorted(out, key=lambda r: r['start'])
 
 

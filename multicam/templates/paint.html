@@ -33,6 +33,7 @@ body.paint{padding-bottom:0;overflow:hidden}
       <button id="t_brush" onclick="setTool('brush')">Кисть · B</button>
       <button id="t_eraser" onclick="setTool('eraser')">Ластик · E</button>
       <button id="t_pick" onclick="setTool('pick')">Пипетка · I</button>
+      <button id="t_unk" onclick="setTool('unk')" title="кучка людей, где не разобрать, кто где: не учитывается ни в обучении, ни в проверке">Непонятно · U</button>
       <button onclick="newPerson()">Новый · N</button>
       <button onclick="removePerson()">Удалить · Del</button>
       <button onclick="undo()">Отменить · Z</button>
@@ -46,7 +47,7 @@ body.paint{padding-bottom:0;overflow:hidden}
   </aside>
 </div>
 <div class="keys">
-<kbd>B</kbd> кисть · <kbd>E</kbd> ластик · <kbd>I</kbd> или правая кнопка — пипетка (взять человека) · <kbd>N</kbd> новый человек ·
+<kbd>B</kbd> кисть · <kbd>E</kbd> ластик · <kbd>U</kbd> непонятно (серая штриховка) · <kbd>I</kbd> или правая кнопка — пипетка (взять человека) · <kbd>N</kbd> новый человек ·
 <kbd>Del</kbd> удалить выбранного · <kbd>Shift</kbd>+кисть — рисовать только за другими (не перекрывать) · <kbd>Shift</kbd>+ластик — стирать только выбранного ·
 <kbd>[</kbd> <kbd>]</kbd> размер · колесо — приблизить · пробел+тащить — двигать · <kbd>F</kbd> к людям · <kbd>0</kbd> весь кадр · <kbd>H</kbd> спрятать обводку ·
 <kbd>Tab</kbd> следующий человек · <kbd>Z</kbd> отменить · <kbd>Enter</kbd> готово · <kbd>←</kbd> <kbd>→</kbd> кадры · <kbd>M</kbd> взять ещё 100
@@ -68,6 +69,7 @@ let lab = null, cur = 0, tool = 'brush', size = 6, undoStack = [], dirty = false
 let scale = 1, ox = 0, oy = 0, drawing = false, panning = false, spaceDown = false, last = null, busy = false;
 const ov = $('#ov'), ctx = ov.getContext('2d');
 let buf = null;
+const UNK = 255;                          // "can't tell who is who": not counted in training nor in checks
 
 function colour(id) {                      // well separated hues, stable per index
   const h = (id * 137.508) % 360, s = 0.85, l = 0.55;
@@ -86,19 +88,22 @@ async function fetchAll() {
 function batches() { return [...new Set(all.map(it => it.batch))].sort((a, b) => a - b); }
 function useBatch(b) {
   batch = b;
-  items = shuffled(all.filter(it => it.batch === b), b);
+  const its = all.filter(it => it.batch === b);
+  // crowds at the door: the biggest first, not shuffled (owner 06.11)
+  items = its.some(it => it.crowd) ? its.slice().sort((x, y) => y.at_door - x.at_door || y.machine_people - x.machine_people) : shuffled(its, b);
   const days = [...new Set(items.map(it => it.day))].sort().map(d => d ? d.slice(6) + '.' + d.slice(4, 6) : '?');
   $('#batchSel').innerHTML = batches().map(x => {
     const its = all.filter(it => it.batch === x), d = its.filter(isDone).length;
-    return `<option value="${x}" ${x === b ? 'selected' : ''}>партия ${x}: ${d}/${its.length}</option>`;
+    return `<option value="${x}" ${x === b ? 'selected' : ''}>${its.some(it => it.crowd) ? 'толпы у двери' : 'партия ' + x}: ${d}/${its.length}</option>`;
   }).join('');
   $('#batchSel').title = 'дни: ' + days.join(', ');
 }
 async function load() {
   await fetchAll();
   if (!all.length) { note('Кадры ещё готовятся — зайдите через несколько минут.'); return; }
+  const asked = +new URLSearchParams(location.search).get('batch');
   const open_ = batches().find(b => all.some(it => it.batch === b && !isDone(it)));
-  useBatch(open_ || batches()[batches().length - 1]);
+  useBatch(batches().includes(asked) ? asked : open_ || batches()[batches().length - 1]);
   fi = Math.max(0, items.findIndex(it => !isDone(it)));
   await openFrame(); jobLine();
 }
@@ -165,6 +170,10 @@ function render(x0, y0, x1, y1) {
     const i = y * W + x, v = lab[i], o = i * 4;
     if (!v || hidden) { b[o + 3] = 0; continue; }
     const edge = (x > 0 && lab[i - 1] !== v) || (x < W - 1 && lab[i + 1] !== v) || (y > 0 && lab[i - W] !== v) || (y < H - 1 && lab[i + W] !== v);
+    if (v === UNK) {                       // grey hatching, so it never looks like a person
+      const s = ((x + y) >> 3) & 1;
+      b[o] = b[o + 1] = b[o + 2] = edge ? 235 : (s ? 200 : 90); b[o + 3] = edge ? 255 : (s ? 150 : 70); continue;
+    }
     const c = PAL[v];
     b[o] = c[0]; b[o + 1] = c[1]; b[o + 2] = c[2];
     b[o + 3] = edge ? 255 : (v === cur ? 150 : 95);
@@ -177,22 +186,23 @@ function people() {
   const n = new Uint32Array(256);
   for (let i = 0; i < lab.length; i++) n[lab[i]]++;
   const ids = [];
-  for (let v = 1; v < 256; v++) if (n[v]) ids.push(v);
+  for (let v = 1; v < UNK; v++) if (n[v]) ids.push(v);
   if (cur && !n[cur] && !ids.includes(cur)) ids.push(cur);
   $('#people').innerHTML = ids.map(v => `<div class="person ${v === cur ? 'cur' : ''}" onclick="select(${v})">
     <span class="sw" style="background:rgb(${PAL[v].join(',')})"></span>№${v} <span class="muted">${n[v]} px</span></div>`).join('')
     || '<p class="muted">Никого. N — новый человек.</p>';
+  if (n[UNK]) $('#people').innerHTML += `<div class="person" onclick="setTool('unk')"><span class="sw" style="background:repeating-linear-gradient(45deg,#ccc 0 4px,#555 4px 8px)"></span>Непонятно <span class="muted">${n[UNK]} px</span></div>`;
 }
 window.select = v => { cur = v; renderAll(); people(); if (tool === 'pick') setTool('brush'); };
 
 function setTool(t) {
   tool = t;
-  for (const x of ['brush', 'eraser', 'pick']) $('#t_' + x).classList.toggle('on', x === t);
+  for (const x of ['brush', 'eraser', 'pick', 'unk']) $('#t_' + x).classList.toggle('on', x === t);
   $('#size').textContent = size;
 }
 function newPerson() {
-  let v = 1; for (let i = 0; i < lab.length; i++) if (lab[i] >= v) v = lab[i] + 1;
-  if (v > 255) { note('Больше 255 человек на кадре нельзя', true); return; }
+  let v = 1; for (let i = 0; i < lab.length; i++) if (lab[i] >= v && lab[i] !== UNK) v = lab[i] + 1;
+  if (v >= UNK) { note('Больше 254 человек на кадре нельзя', true); return; }
   cur = v; setTool('brush'); people(); renderAll(); note(`Новый человек №${v}: рисуйте кистью`);
 }
 function removePerson() {
@@ -248,6 +258,7 @@ function dab(x, y, shift) {
       if ((xx - x) ** 2 + (yy - y) ** 2 > r2) continue;
       const i = yy * W + xx;
       if (tool === 'brush') { if (!shift || lab[i] === 0) lab[i] = cur; }
+      else if (tool === 'unk') { if (!shift || lab[i] === 0) lab[i] = UNK; }
       else if (tool === 'eraser') { if (!shift || lab[i] === cur) lab[i] = 0; }
     }
 }
@@ -263,7 +274,8 @@ $('#view').addEventListener('mousedown', ev => {
   if (spaceDown || ev.button === 1) { panning = true; last = [ev.clientX, ev.clientY]; return; }
   if (ev.button === 2 || tool === 'pick' || ev.altKey) {          // eyedropper
     const v = lab[Math.floor(p[1]) * W + Math.floor(p[0])];
-    if (v) { select(v); note(`Выбран №${v}`); } else note('Здесь никого нет. N — новый человек.');
+    if (v === UNK) { setTool('unk'); note('Область «непонятно»: рисуйте дальше или сотрите ластиком'); }
+    else if (v) { select(v); note(`Выбран №${v}`); } else note('Здесь никого нет. N — новый человек.');
     return;
   }
   if (tool === 'brush' && !cur) { note('Сначала возьмите человека пипеткой (правая кнопка) или N — новый', true); return; }
@@ -317,6 +329,7 @@ document.addEventListener('keydown', ev => {
   if (c === 'KeyB' || /^[bи]$/i.test(ev.key)) setTool('brush');
   else if (c === 'KeyE' || /^[eу]$/i.test(ev.key)) setTool('eraser');
   else if (c === 'KeyI' || /^[iш]$/i.test(ev.key)) setTool('pick');
+  else if (c === 'KeyU' || /^[uг]$/i.test(ev.key)) setTool('unk');
   else if (c === 'KeyN' || /^[nт]$/i.test(ev.key)) newPerson();
   else if (c === 'KeyZ' || /^[zя]$/i.test(ev.key)) undo();
   else if (c === 'KeyH' || /^[hр]$/i.test(ev.key)) { hidden = !hidden; renderAll(); }
@@ -330,7 +343,7 @@ document.addEventListener('keydown', ev => {
   else if (ev.key === 'ArrowLeft') go(fi - 1);
   else if (ev.key === 'ArrowRight') go(fi + 1);
   else if (ev.key === 'Tab') {
-    const ids = [...new Set(lab)].filter(v => v).sort((a, b) => a - b);
+    const ids = [...new Set(lab)].filter(v => v && v !== UNK).sort((a, b) => a - b);
     if (ids.length) select(ids[(ids.indexOf(cur) + 1) % ids.length]);
   } else return;
   ev.preventDefault();

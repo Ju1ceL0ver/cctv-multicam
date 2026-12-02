@@ -150,7 +150,7 @@ def load(frames, ident, train=False, rng=None, radio_dir=None, emb_dir=None, ima
     x = (x - frames.mean) / frames.std
     x[inside < 0.5] = 0.0
     Lw = cv2.warpAffine(L, M, (W, H), flags=cv2.INTER_NEAREST)
-    values = [v for v in np.unique(L) if v and (L == v).sum() >= MIN_PX]
+    values = [v for v in np.unique(L) if v and v != 255 and (L == v).sum() >= MIN_PX]      # 255: "can't tell"
     masks, boxes, keep = [], [], []
     for v in values:
         m = (Lw == v)

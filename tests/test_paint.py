@@ -86,3 +86,24 @@ def test_python_for_jobs_is_never_pythonw(tmp_path, monkeypatch):
     (tmp_path / 'python.exe').write_text('')
     monkeypatch.setattr(bg.sys, 'executable', str(tmp_path / 'pythonw.exe'))
     assert bg._python() == str(tmp_path / 'python.exe')
+
+
+def test_unclear_area_is_neither_a_person_nor_a_false_find(tmp_path, monkeypatch):
+    import cv2
+    from flask import Flask
+    import gold
+    import paint
+    folder = tmp_path / 'data' / 'paint'
+    folder.mkdir(parents=True)
+    json.dump({'items': [{'id': '000', 'machine_people': 1}]}, open(folder / 'manifest.json', 'w'))
+    lab = np.zeros((paint.H, paint.W), np.uint8)
+    lab[100:300, 100:160] = 1
+    lab[50:250, 600:800] = paint.UNCLEAR          # people behind glass, can't tell who is who
+    rgba = np.dstack([lab, lab, lab, np.full_like(lab, 255)])
+    png = 'data:image/png;base64,' + base64.b64encode(cv2.imencode('.png', rgba)[1]).decode()
+    app = Flask(__name__, template_folder=os.path.join(os.path.dirname(paint.__file__), 'templates'))
+    paint.register(app, lambda: str(tmp_path))
+    r = app.test_client().post('/api/paint/000', json={'png': png, 'done': True}).get_json()
+    assert r['people'] == 1 and r['unclear_px'] == 200 * 200
+    monkeypatch.setattr(gold, 'PAINT', folder)
+    assert len(gold.gold('000')) == 1 and gold.unclear('000').sum() == 200 * 200

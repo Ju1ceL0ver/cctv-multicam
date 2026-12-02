@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 PAINT = ROOT / 'data' / 'paint'
 MIN_PX = 60
+UNCLEAR = 255        # paint.UNCLEAR: "can't tell who is who"
 SMALL = 120          # px of height in the 1280x720 frame: a far or a small person
 
 
@@ -26,7 +27,14 @@ def gold(ident):
     lab = cv2.imread(str(PAINT / ('%s_mask.png' % ident)), cv2.IMREAD_UNCHANGED)
     if lab.ndim == 3:                     # a one-channel PNG can come back as H x W x 1
         lab = lab[:, :, 0]
-    return [lab == v for v in np.unique(lab) if v and (lab == v).sum() >= MIN_PX]
+    return [lab == v for v in np.unique(lab) if v and v != UNCLEAR and (lab == v).sum() >= MIN_PX]
+
+
+def unclear(ident):
+    """Where the owner marked "can't tell who is who": a prediction lying mostly there is neither found nor false."""
+    import cv2
+    lab = cv2.imread(str(PAINT / ('%s_mask.png' % ident)), cv2.IMREAD_UNCHANGED)
+    return (lab[:, :, 0] if lab.ndim == 3 else lab) == UNCLEAR
 
 
 def done_ids():
@@ -61,7 +69,8 @@ def evaluate(model_path, ids=None, imgsz=960, conf=0.25):
         truth = gold(ident)
         r = model.predict(frame, imgsz=imgsz, conf=conf, classes=[0], retina_masks=True, verbose=False)[0]
         pred = [np.squeeze(m).astype(bool) for m in r.masks.data.cpu().numpy()] if r.masks is not None else []
-        pred = [m for m in pred if m.sum() >= MIN_PX]
+        grey = unclear(ident)
+        pred = [m for m in pred if m.sum() >= MIN_PX and (m & grey).sum() < 0.5 * m.sum()]
         pairs, iou = match(truth, pred)
         total += len(truth); found += len(pairs); false += len(pred) - len(pairs)
         ious += [iou[i, j] for i, j in pairs]

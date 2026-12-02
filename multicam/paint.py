@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 OUT = ROOT / 'data' / 'paint'
 W, H = 1280, 720
+UNCLEAR = 255        # "can't tell who is who" (owner 06.11): a crowd behind glass; not a person, not background
 
 
 def prep(n=100, root=ROOT, log=print):
@@ -146,6 +147,85 @@ def prep_days(days, per_day=25, hard=20, every=90, root=ROOT, log=print, batch=2
         log('%s: %d frames added, manifest %d (%.0f s)' % (day, len(chosen), len(man['items']), time.time() - t0))
 
 
+DOOR = (180, 150, 600, 520)      # the doorway of the owner's zones, widened: x0, y0, x1, y1 on 1280x720
+
+
+def prep_crowd(days, limit=300, batch=None, root=ROOT, log=print, threads=8):
+    """Crowds at the door to outline, the biggest first (owner 06.11: "show the crowds at once, not one
+    person"). The live door keeps raw frames of every crowd event (data/live/crowd/<day>/<key>/); per event
+    the frame around the crossing where the door model saw most people is taken, the teacher finds the
+    people, SAM 2.1 Large draws them -- the same drafts as the batches before. On the processor: the card
+    may be busy by day. Each frame is appended to the manifest as soon as it is drawn."""
+    import cv2
+    import torch
+    from storage import atomic_json
+    from ultralytics import SAM, YOLO
+    import seg_compare
+    torch.set_num_threads(threads)
+    man_path = OUT / 'manifest.json'
+    man = json.load(open(man_path))
+    batch = batch or max(int(it.get('batch', 1)) for it in man['items']) + 1
+    have = {(it.get('day'), it.get('key')) for it in man['items'] if it.get('key')}
+    cands = []
+    for day in days:
+        for d in sorted((Path(root) / 'data' / 'live' / 'crowd' / day).glob('*')):
+            try:
+                meta = json.loads((d / 'meta.json').read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                continue
+            if (day, d.name) in have:
+                continue
+            t = meta['event']['t']
+            near = [f for f in meta['frames'] if abs(f['t'] - t) <= 1.0 and (d / ('%04d.jpg' % f['i'])).exists()]
+            if near:
+                f = max(near, key=lambda f: (len(f['pids']), -abs(f['t'] - t)))
+                cands.append((int(meta.get('crowd', 0)), len(f['pids']), day, d, f['i'], meta['event']))
+    cands.sort(key=lambda c: (-c[0], -c[1]))
+    log('%d crowd events, drawing up to %d' % (len(cands), limit))
+    teacher = YOLO(r'C:\Users\ArykovAA\cctv_ai\retail_analytics\models\yolo26x-seg.pt', task='segment')
+    sam = SAM(seg_compare.SAM_WEIGHTS)
+    next_id = max(int(it['id']) for it in man['items']) + 1
+    t0, added = time.time(), 0
+    for crowd, _, day, d, i, ev in cands:
+        if added >= limit or next_id > 999:
+            break
+        frame = cv2.imread(str(d / ('%04d.jpg' % i)))
+        if frame is None:
+            continue
+        frame = cv2.resize(frame, (W, H), interpolation=cv2.INTER_AREA) if frame.shape[:2] != (H, W) else frame
+        r = teacher.predict(frame, imgsz=1280, conf=0.25, classes=[0], device='cpu', verbose=False)[0]
+        boxes = r.boxes.xyxy.cpu().numpy() if r.boxes is not None else np.zeros((0, 4))
+        x0, y0, x1, y1 = DOOR
+        at_door = int(((boxes[:, 2] > x0) & (boxes[:, 0] < x1) & (boxes[:, 3] > y0) & (boxes[:, 1] < y1)).sum())
+        if at_door < 2:
+            continue                                 # the teacher sees one person there: not a crowd frame
+        res = sam.predict(frame, bboxes=boxes.tolist(), imgsz=1024, device='cpu', verbose=False)[0]
+        masks = res.masks.data.cpu().numpy() if res.masks is not None else []
+        labels = np.zeros((H, W), np.uint8)
+        for k in np.argsort(boxes[:, 3]):            # the nearer person (lower feet) in front
+            if k < len(masks):
+                m = cv2.resize(masks[k].astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST).astype(bool)
+                labels[m] = int(k) + 1
+        for v in np.unique(labels):                  # the specks the owner deleted by hand on 24.09
+            if v:
+                n, comp, stats, _ = cv2.connectedComponentsWithStats((labels == v).astype(np.uint8), 8)
+                for c in range(1, n):
+                    if stats[c, cv2.CC_STAT_AREA] < 60:
+                        labels[comp == c] = 0
+        ident = '%03d' % next_id
+        next_id += 1
+        cv2.imwrite(str(OUT / ('%s.jpg' % ident)), frame, [cv2.IMWRITE_JPEG_QUALITY, 92])
+        cv2.imwrite(str(OUT / ('%s_init.png' % ident)), labels)
+        man['items'].append({'id': ident, 'day': day, 'cam': 'cam1', 'key': d.name, 'frame': int(i),
+                             'clock': ev.get('clock', ''), 'machine_people': int(len(boxes)), 'at_door': at_door,
+                             'batch': batch, 'crowd': True})
+        atomic_json(man_path, man)                   # the page can start on the first frames
+        added += 1
+        if added % 10 == 0:
+            log('%d frames (%.0f s)' % (added, time.time() - t0))
+    log('done: %d crowd frames in batch %d, %.0f s' % (added, batch, time.time() - t0))
+
+
 def raw_days():
     """Days both cameras recorded, today excluded (it is still being written)."""
     from rawsource import RAW
@@ -229,8 +309,9 @@ def save(root, ident, png_b64, done):
             target.replace(hist / ('%s_%s.png' % (ident, time.strftime('%Y%m%d_%H%M%S'))))
         cv2.imwrite(str(target), labels.astype(np.uint8))
         st = state(root)
-        people = [int(v) for v in np.unique(labels) if v]
-        st[ident] = {'done': bool(done), 'people': len(people), 'at': time.strftime('%Y-%m-%dT%H:%M:%S')}
+        people = [int(v) for v in np.unique(labels) if v and v != UNCLEAR]
+        st[ident] = {'done': bool(done), 'people': len(people), 'unclear_px': int((labels == UNCLEAR).sum()),
+                     'at': time.strftime('%Y-%m-%dT%H:%M:%S')}
         atomic_json(folder / 'state.json', st)
     return st[ident]
 
@@ -255,7 +336,8 @@ def register(app, root):
         job_path = Path(here()) / 'data' / 'paint' / 'job.json'
         job = json.load(open(job_path)) if job_path.exists() else None
         return jsonify({'items': [{'id': it['id'], 'machine_people': it['machine_people'], 'batch': int(it.get('batch', 1)),
-                                   'day': it.get('day')} for it in m['items']],
+                                   'day': it.get('day'), 'crowd': bool(it.get('crowd')),
+                                   'at_door': it.get('at_door', 0)} for it in m['items']],
                         'size': [W, H], 'state': state(here()), 'job': job})
 
     @app.post('/api/paint/more')
@@ -307,5 +389,7 @@ if __name__ == '__main__':
         clean_drafts(log=say)
     elif sys.argv[1] == 'clean':
         clean_drafts(log=say)
+    elif sys.argv[1] == 'crowd':                 # paint.py crowd LIMIT DAY...
+        prep_crowd(sys.argv[3:], limit=int(sys.argv[2]), log=say)
     elif sys.argv[1] == 'more':
         more(int(sys.argv[2]) if len(sys.argv) > 2 else 100, log=say)

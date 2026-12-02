@@ -113,7 +113,7 @@ def track(t, xy, vis, gate=0.5, max_miss=1.5):
     return [tr for tr in tracks if len(tr['t']) >= 8]
 
 
-def build(cams, dets, feats, embs=None, clean=None):
+def build(cams, dets, feats, embs=None, clean=None, pilot_stride=None):
     P = place(cams, REG, dets)
     keep = filter_people(cams, dets, P)
     per_cam = {}
@@ -121,10 +121,13 @@ def build(cams, dets, feats, embs=None, clean=None):
     for cam, d in dets.items():
         k = np.nonzero(keep[cam])[0]
         from imtrack import track_camera
-        from imtrack import split_on_appearance_change, unit
+        from imtrack import split_on_appearance_change, split_paired_changes, unit
         E = embs[cam][k] if embs is not None else None
         local = track_camera(d[k], feats[cam][k], emb=E, clean=clean[cam][k] if clean is not None else None)
         if os.environ.get('RA_SPLIT', '1') == '1':   # cutting a track where the clothing changes
+            if pilot_stride and cam == 'cam1':
+                ok = clean[cam][k] if clean is not None else None
+                local = split_paired_changes(d[k], feats[cam][k], local, E, ok, fps=25 / pilot_stride)
             local = [piece for tr in local for piece in split_on_appearance_change(d[k], feats[cam][k], tr, emb=E)]
         trs = [{'i': list(tr)} for tr in local]
         out = []
