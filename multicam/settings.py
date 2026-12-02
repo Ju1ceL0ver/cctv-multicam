@@ -8,6 +8,39 @@ import sys
 
 WINDOWS = os.name == 'nt'
 ROOT = os.path.dirname(os.path.abspath(__file__))                  # .../multicam
+REPO = os.path.dirname(ROOT)
+
+
+def _load_config_file():
+    """config/cctv.env (or the file CCTV_CONFIG names): KEY=VALUE lines, # comments. What is already in the
+    environment wins, so Docker's env_file and a one-off variable on the command line still work."""
+    path = os.environ.get('CCTV_CONFIG') or os.path.join(REPO, 'config', 'cctv.env')
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding='utf-8-sig') as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            key, _, value = line.partition('=')
+            value = value.strip()
+            if value[:1] in ('"', "'"):
+                value = value[1:].split(value[0], 1)[0]
+            else:
+                value = value.split(' #', 1)[0].split('\t#', 1)[0].strip()
+            if value:                                   # empty = the default
+                os.environ.setdefault(key.strip(), value)
+    if os.environ.get('TZ') and hasattr(__import__('time'), 'tzset'):
+        __import__('time').tzset()
+    return path
+
+
+CONFIG_FILE = _load_config_file()
+try:
+    VERSION = open(os.path.join(REPO, 'VERSION')).read().strip()
+except OSError:
+    VERSION = 'dev'
+SITE_PORT = int(os.environ.get('CCTV_SITE_PORT') or 5070)
 DATA = os.path.join(ROOT, 'data')                                  # in Docker: a mounted volume
 def _home():
     """The folder that holds cctv_ai: <home>/cctv_ai/multicam (old layout) or <home>/cctv_ai/<checkout>/multicam."""
@@ -54,9 +87,11 @@ def _ffmpeg():
 
 FFMPEG = _ffmpeg()
 
-RAW_RECORDER = os.environ.get('CCTV_RAW_RECORDER') or (
-    os.path.join(HOME, '_raw_recorder.py') if os.path.exists(os.path.join(HOME, '_raw_recorder.py'))
-    else os.path.join(os.path.dirname(ROOT), 'jobs', 'raw_recorder.py'))
+RAW_RECORDER = os.environ.get('CCTV_RAW_RECORDER') or os.path.join(REPO, 'jobs', 'raw_recorder.py')
+RA_CODE = os.path.join(REPO, 'retail_analytics')                      # camera config + CRM sender (code)
+# every child process (recorders, CRM, the door) sees the same folders
+os.environ.setdefault('CCTV_HOME', HOME)
+os.environ.setdefault('CCTV_RETAIL', RETAIL)
 CLOUDFLARED = os.environ.get('CCTV_CLOUDFLARED') or (
     r'C:\Program Files (x86)\cloudflared\cloudflared.exe' if WINDOWS else shutil.which('cloudflared') or '')
 

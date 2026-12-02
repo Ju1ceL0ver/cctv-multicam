@@ -22,8 +22,11 @@ except ImportError:  # keeps the package importable without PyYAML
 
 LOGGER = logging.getLogger(__name__)
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CONFIG_PATH = REPO_ROOT / "configs" / "default.yaml"
+CODE_ROOT = Path(__file__).resolve().parents[1]
+# Where the camera's data lives (runs/, the CRM outbox, an old .env): CCTV_RETAIL from the settings file, else here.
+REPO_ROOT = Path(os.environ.get("CCTV_RETAIL") or CODE_ROOT)
+DEFAULT_CONFIG_PATH = (REPO_ROOT / "configs" / "default.yaml"
+                       if (REPO_ROOT / "configs" / "default.yaml").exists() else CODE_ROOT / "configs" / "default.yaml")
 
 # The door line and the inside point are authored against this frame size and
 # rescaled to whatever the camera actually delivers.
@@ -493,6 +496,9 @@ def load_config(path: str | Path | None = None, overrides: dict | None = None) -
         _apply(config, overrides)
 
     config.crm.token = os.environ.get(config.crm.token_env, config.crm.token)
+    config.crm.base_url = os.environ.get("RA_CRM_URL", config.crm.base_url)
+    config.crm.tt = os.environ.get("RA_CRM_TT", config.crm.tt)
+    config.crm.camera_code = os.environ.get("RA_CRM_CAMERA", config.crm.camera_code)
 
     env_key = f"RA_CAM_{config.camera.name.upper()}_PASSWORD"
     config.camera.password = os.environ.get(env_key, config.camera.password)

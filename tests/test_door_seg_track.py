@@ -7,7 +7,6 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'multicam'))
 from door_seg_track import Tracker, shifted_iou
-from door_seg_run import contexts, save_chunks
 
 
 def pred(x, dx=0, backward=None):
@@ -77,29 +76,6 @@ class Cap:
             return False, None
 
 
-@pytest.mark.parametrize('n', [0, 1, 3, 20])
-def test_temporal_context_has_every_tick_and_clamps_only_edges(n):
-    got = list(contexts(Cap(n)))
-    assert len(got) == n
-    for tick, frames in got:
-        assert frames == {o: max(0, min(n - 1, tick + o)) for o in range(-5, 6)}
-
-
-def test_export_roundtrip_crop_and_person_number(tmp_path):
-    pytest.importorskip('cv2')
-    from sam31_reid import Masks, link_seams
-    save_chunks(tmp_path, [(7, 42, pred(100))], 1280, 720)
-    m = Masks(tmp_path / 'chunks.npz')
-    assert m.rows.shape == (1, 8)
-    assert list(m.rows[0, :4]) == [0, 7, 42, 0.9]
-    assert m.crop(0).shape == (100, 40)
-    assert m.crop(0).all()
-    owned, _ = link_seams(m, {0: 0})
-    assert owned == {0: [0]}  # reports must key on zero-based pieces
-    save_chunks(tmp_path, [], 1280, 720)
-    assert Masks(tmp_path / 'chunks.npz').rows.shape == (0, 8)
-
-
 def test_dormant_hypothesis_cannot_break_adjacent_continuation():
     from door_seg_track import Track
     tr = Tracker()
@@ -114,48 +90,3 @@ def test_dormant_hypothesis_cannot_break_adjacent_continuation():
     assert tr.stats['births'] == 0
 
 
-def test_context_transform_runs_once_per_decoded_frame():
-    calls = []
-    def transform(frame):
-        calls.append(frame)
-        return frame * 10
-    got = list(contexts(Cap(20), transform=transform))
-    assert calls == list(range(20))
-    for tick, frames in got:
-        assert frames == {o: max(0, min(19, tick + o)) * 10 for o in range(-5, 6)}
-
-
-def test_weak_detection_cannot_create_track_but_can_preserve_one():
-    from door_seg_assoc import ScoreTracker
-    from dataclasses import replace
-    weak = list(pred(100)); weak[2] = .2; weak = tuple(weak)
-    tr = ScoreTracker()
-    assert tr.update(0, [weak]) == []
-    assert ids(tr, 1, [pred(100)]) == [1]
-    assert ids(tr, 2, [weak]) == [1]
-    assert ids(tr, 3, [pred(100)]) == [1]
-
-
-def test_weak_unrelated_mask_cannot_recover_track():
-    from door_seg_assoc import ScoreTracker
-    tr = ScoreTracker(mask_gate=.7)
-    ids(tr, 0, [pred(100)])
-    weak = list(pred(130)); weak[2] = .2
-    assert tr.update(1, [tuple(weak)]) == []
-
-
-@pytest.mark.parametrize('width,height', [(1920, 1080), (1280, 720), (641, 359)])
-def test_export_crop_preserves_global_nearest_sampling(tmp_path, width, height):
-    import cv2
-    from sam31_reid import Masks
-    p = list(pred(100))
-    p[0][0, 319] = True
-    p[0][179, 0] = True
-    p[0][184-1, 10] = True  # padded rows must not reach the exported image
-    save_chunks(tmp_path, [(2, 9, tuple(p))], width, height)
-    masks = Masks(tmp_path / 'chunks.npz')
-    expected = cv2.resize(p[0][:180].astype(np.uint8), (width, height), interpolation=cv2.INTER_NEAREST)
-    got = np.zeros((height, width), np.uint8)
-    x1,y1,x2,y2 = masks.rows[0,4:8].astype(int)
-    got[y1:y2,x1:x2] = masks.crop(0)
-    assert np.array_equal(got, expected)

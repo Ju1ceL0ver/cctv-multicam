@@ -219,20 +219,13 @@ class Roles:
 def serve():
     import cv2
     import staff_model
-    import track_emb as T
+    import reid as T
     clf = staff_model.load_current(ROOT)
     dev = os.environ.get('RA_ROLE_DEVICE', 'cuda')    # 09.10: 'cpu' keeps the card for SAM alone (~0.7 s a view)
     if dev == 'cpu':
         import torch
         torch.set_num_threads(int(os.environ.get('RA_ROLE_THREADS', '8')))
-    backend = os.environ.get('RA_ROLE_BACKEND', 'torch')
-    if backend == 'onnx':
-        from door_role_onnx import teachers
-        embed = teachers(require_provenance=True)
-    elif backend == 'torch':
-        embed = T.teachers(dev)
-    else:
-        raise ValueError('Unknown RA_ROLE_BACKEND: ' + backend)
+    embed = T.teachers(dev)
     print(json.dumps({'ready': float(getattr(clf, 'threshold', 0.45))}), flush=True)
     for line in sys.stdin:
         try:

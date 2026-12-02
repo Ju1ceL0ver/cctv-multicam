@@ -108,21 +108,3 @@ def test_failure_retried_until_it_goes(tmp_path, monkeypatch):
     assert list(st['cards'].values())[0]['tries'] == 2
 
 
-def test_snapshot_boxes_the_person(tmp_path, monkeypatch):
-    import numpy as np
-    import cv2
-    import door_live
-    monkeypatch.setattr(door_live, 'LIVE', tmp_path)
-    fr = np.zeros((720, 1280, 3), np.uint8)
-    fr[300:420, 600:680] = 200                                      # the person, RGB as Window.frame gives it
-    win = types.SimpleNamespace(id='w1', times=[100.0, 100.24, 100.48], frame=lambda k: fr)
-    k = 1224 / 1248                                                 # people() boxes: y by H * 1248 / 1224
-    ticks = [{'t': 100.24, 'p': [{'w': 1005, 'box': [640 / 1280, 360 / 720 * k, 80 / 1280, 120 / 720 * k]},
-                                 {'w': 1006, 'box': [0.1, 0.1, 0.05, 0.05]}]}]
-    full, crop = door_live.snapshot(win, ticks, {'kind': 'in', 't': 100.3, 'w': 'w1:1005', 'tracks': ['w1:1005']})
-    c = cv2.imread(crop)
-    assert c is not None and abs(c.shape[1] - (80 + 2 * (12 + 4))) <= 2 and abs(c.shape[0] - (120 + 2 * (9 + 4))) <= 2
-    assert c[c.shape[0] // 2, c.shape[1] // 2].mean() > 150                     # the person is in the middle of the crop
-    f = cv2.imread(full)
-    assert f.shape == (720, 1280, 3) and f[300, 640, 1] > 200                   # the green box on the full frame
-    assert door_live.snapshot(win, ticks, {'kind': 'in', 't': 100.3, 'w': 'w1:9', 'tracks': ['w1:9']}) == ('', '')

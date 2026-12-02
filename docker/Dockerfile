@@ -18,32 +18,34 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY VERSION ./
-COPY calibration ./calibration
+COPY config/cctv.env.example ./config/
 COPY jobs ./jobs
 COPY retail_analytics ./retail_analytics
 COPY multicam ./multicam
 
-# Layout inside the container (mount the volumes from compose.yaml):
-#   /app/multicam/data            -- everything the system writes and its own weights (door model, role model, ...)
-#   /app/retail_analytics/runs    -- raw recordings of both cameras
-#   /models                       -- yolo26x-seg.pt, osnet_*.pt ...
-#   /srv/cctv                     -- recorder pid/stop files, keys (_labelers_key.txt)
+# Inside the container (compose.yaml mounts them):
+#   /app/config/cctv.env          -- the settings file
+#   /app/multicam/data            -- everything the system writes + the live models' weights (the models pack)
+#   /models                       -- yolo26s-seg.pt, yolo26x-seg.pt, ext/ (ReID code and weights; the models pack)
+#   /data/retail                  -- raw recordings of both cameras (runs/raw/), the CRM sender's journal
+#   /srv/cctv                     -- the site key, recorder pid/stop files
 ENV CCTV_HOME=/srv/cctv \
     CCTV_AI_DIR=/srv/cctv \
-    CCTV_RETAIL=/app/retail_analytics \
+    CCTV_RETAIL=/data/retail \
     CCTV_MODELS=/models \
     CCTV_EXT=/models/ext \
     CCTV_RAW_RECORDER=/app/jobs/raw_recorder.py \
     CCTV_JUPYTER=0 \
     CCTV_TUNNELS=0 \
+    CCTV_SITE_HOST=0.0.0.0 \
     RA_FFMPEG=/usr/bin/ffmpeg \
     TZ=Asia/Novosibirsk
 
-RUN mkdir -p /srv/cctv /models /app/multicam/data/logs /app/retail_analytics/runs
+RUN mkdir -p /srv/cctv /models /app/multicam/data/logs /data/retail/runs
 WORKDIR /app/multicam
 EXPOSE 5070
 
-# the keeper starts and restarts every service by the plan in data/keeper_plan.json
+# the keeper starts and restarts every service (what runs: config/cctv.env, data/keeper_plan.json)
 HEALTHCHECK --interval=2m --timeout=10s --start-period=3m \
   CMD python -c "import os,time,sys; p='/app/multicam/data/logs/keeper.heartbeat'; sys.exit(0 if os.path.exists(p) and time.time()-os.path.getmtime(p)<300 else 1)"
 

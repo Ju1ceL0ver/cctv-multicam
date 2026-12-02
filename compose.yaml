@@ -1,23 +1,21 @@
-# docker compose up -d        -- start (image from the release tag in CCTV_VERSION)
-# docker compose logs -f       -- what the keeper does
-# Settings and secrets: copy .env.example to .env and fill it in.
+# Запуск:      docker compose up -d          (настройки — config/cctv.env, см. config/cctv.env.example)
+# Что делает:  docker compose logs -f
+# Остановить:  docker compose down
+# Версия образа — та же, что в файле VERSION этого выпуска; новая версия = новый выпуск (git checkout vX.Y.Z).
 services:
   cctv:
-    image: ghcr.io/ju1cel0ver/cctv-multicam:${CCTV_VERSION:-latest}
+    image: ghcr.io/ju1cel0ver/cctv-multicam:1.0.0
     build:
       context: .
       dockerfile: docker/Dockerfile
     restart: unless-stopped
-    env_file: .env
-    environment:
-      TZ: ${TZ:-Asia/Novosibirsk}
-    ports:
-      - "${CCTV_SITE_PORT:-5070}:5070"
     gpus: all
     shm_size: 2gb
+    ports:
+      - "5070:5070"                                   # сайт владельца; другой порт снаружи — поменять левое число
     volumes:
-      - ${CCTV_DATA_DIR:-./volumes/data}:/app/multicam/data
-      - ${CCTV_RECORDINGS_DIR:-./volumes/recordings}:/app/retail_analytics/runs
-      - ${CCTV_MODELS_DIR:-./volumes/models}:/models:ro
-      - ${CCTV_STATE_DIR:-./volumes/state}:/srv/cctv
-      - ./retail_analytics/configs:/app/retail_analytics/configs:ro
+      - ./config/cctv.env:/app/config/cctv.env:ro     # все настройки и пароли
+      - ./volumes/data:/app/multicam/data             # всё, что пишет система, + веса живых моделей (из пакета моделей)
+      - ./volumes/models:/models:ro                   # yolo26s-seg.pt, yolo26x-seg.pt, ext/ (из пакета моделей)
+      - ./volumes/retail:/data/retail                 # сырая запись камер (runs/raw) и журнал отправителя CRM
+      - ./volumes/state:/srv/cctv                     # ключ сайта, pid-файлы записи

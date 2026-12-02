@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'zone_lab'))
 LIVE = Path(os.environ.get('RA_LIVE_OUT') or ROOT / 'data' / 'live')
-CK = ROOT / 'data/quality_backups/doorseg_c_kaggle_final_20261010/step14604_ce9b0a8498d3.pt'
+CK = Path(os.environ.get('CCTV_DOOR_MODEL') or ROOT / 'data/quality_backups/doorseg_c_kaggle_final_20261010/step14604_ce9b0a8498d3.pt')
 TICK, LAG, KEEP_S = 0.08, 4.0, 90.0
 CONT = 0.5                                             # detections the tracker sees (the previous-mask channel keeps 0.4)
 # 14.10 owner rules above the model (0.915 -> 0.921); 15.10 doorway touched within 1.5 s of the flip (train same, cuts
@@ -38,12 +38,12 @@ def log(msg):
 def main(until='21:00', source=None):
     import torch
     os.chdir(ROOT / 'zone_lab')                      # lab4 reads the teacher rows it learns from here
-    import door_seg as S, door_seg_fast as F
+    import door_model as S, door_model as F
     import lab4 as Q
-    from door_live_bench import Net, Zones
+    from door_model import Net, Zones
     from door_seg_track import Tracker, Config
-    import door_live as DLV
-    import door_role, staff_masked as SM, live_events as LE
+    import camera as DLV
+    import door_role, door_model as SM, live_events as LE
     os.environ.setdefault('RA_ROLE_DEVICE', 'cpu')
     torch.backends.cudnn.benchmark = True
     net = S.DoorSeg('cuda'); net.load(torch.load(CK, map_location='cpu', weights_only=False)['model'])

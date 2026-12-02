@@ -66,7 +66,7 @@ def prepare(day,root=ROOT,mask_snapshots=False):
 
 
 def embed(day,root=ROOT):
-    import cv2,torch,track_emb
+    import cv2,torch,reid as track_emb
     torch.set_num_threads(int(os.environ.get('RA_ID_THREADS','3')))
     folder=root/'data/door_identity'/day;index=read_json(folder/'index.json',{})
     cache=folder/'features.npz';have=dict(np.load(cache)) if cache.exists() else {}

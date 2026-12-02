@@ -14,3 +14,5 @@ retail_analytics/models
 **/*.pt
 **/*.npz
 **/*.npy
+config/cctv.env
+volumes

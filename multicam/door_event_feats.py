@@ -41,7 +41,7 @@ def embed(day, emb=None):
         if not todo:
             continue
         if emb is None:
-            import torch, track_emb
+            import torch, reid as track_emb
             torch.set_num_threads(int(os.environ.get('RA_ID_THREADS', '3')))
             emb = track_emb.teachers('cpu')
         c, s = emb(ims)

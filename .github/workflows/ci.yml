@@ -24,7 +24,7 @@ jobs:
       - name: Compile
         run: python -m compileall -q multicam jobs retail_analytics tools
       - name: Tests
-        run: python -m pytest -q tests
+        run: python -m pytest -q tests retail_analytics/tests
 
   image:
     # the Docker image builds and every live service imports inside it (CPU torch here; the release builds CUDA)
@@ -36,4 +36,4 @@ jobs:
         run: docker build -f docker/Dockerfile --build-arg TORCH_INDEX=https://download.pytorch.org/whl/cpu -t cctv-multicam:ci .
       - name: Imports inside the image
         run: |
-          docker run --rm cctv-multicam:ci python -c "import settings, keeper, door_crm, label_pieces, door_live_seg, door_role, door_event_feats, door_presence, customer_recording; print(settings.HOME, settings.RETAIL, settings.FFMPEG)"
+          docker run --rm cctv-multicam:ci python -c "import settings, keeper, door_crm, review_site, door_live_seg, door_model, camera, reid, door_role, door_event_feats, door_presence, customer_recording; print(settings.VERSION, settings.HOME, settings.RETAIL, settings.FFMPEG)"

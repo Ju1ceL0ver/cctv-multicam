@@ -1,53 +1,37 @@
-"""Everything this box does, kept running without anyone watching it.
+"""The keeper: starts every live service by the plan and brings back whatever died. Nothing else needs a person.
 
-The day has two modes and they must never fight over the video card: from 10:00 the
-live counter serves the shop, and from 21:00 until 09:45 the teachers label whole
-recorded days for review. Around both, three things must simply always be true --
-both cameras are being recorded, the review site is reachable, and nothing that died
-stays dead.
-
-Started by the Windows task `cctv-keeper` at logon and re-checked every 15 minutes, so
-a reboot at closing time (which happened on 17.09 and cost a night of recording) no
-longer needs a person."""
-import os, re, sys, glob, time, json, shutil, subprocess
+Runs as the Windows task `cctv-keeper` (at boot, re-checked every 15 minutes by `cctv-keeper-watchdog`) or as the
+Docker container's main process. Every minute:
+  - camera 1 answers -> the live door (door_live_seg.py) in door_hours, the visit IDs (door_event_feats.py) 09:50-21:40,
+    after 21:40 once a day the count comparison (door_count_compare.py);
+  - the CRM sender (door_crm.py), all day;
+  - raw recording of both cameras while a customer is inside (customer_recording.py -> jobs/raw_recorder.py);
+  - the review site (review_site.py), Jupyter and the tunnels (when switched on in the settings file);
+  - when the disk runs low, the oldest raw days go.
+What runs is decided by data/keeper_plan.json (read every minute): "door_seg", "crm", "raw", "identity", "door_hours"."""
+import os, re, sys, time, json, shutil, subprocess
 from datetime import datetime, timedelta
 
 ROOT = os.path.dirname(os.path.abspath(__file__)); os.chdir(ROOT); sys.path.insert(0, ROOT)
-from bg import spawn, running, kill, pid_alive, winflags, detached
+from bg import spawn, running, kill, winflags, detached
 import settings
-from rawsource import RAW
-from auto_label import windows
-from clip_registry import clip_key, clip_ready, load_failures, set_aside
 from storage import atomic_json, file_lock
 
 HOME = settings.HOME   # the box's own home: as SYSTEM, expanduser points at system32
+RAW = settings.RAW
 PY = sys.executable
-CONDA = os.path.join(os.path.dirname(PY), 'python.exe')
 LOGS = os.path.join(ROOT, 'data', 'logs')
 LOG = os.path.join(LOGS, 'keeper.log')
 LOCK = os.path.join(LOGS, 'keeper.heartbeat')
 URLS = os.path.join(LOGS, 'urls.json')
 CLOUDFLARED = settings.CLOUDFLARED
-
-NIGHT_START = os.environ.get('RA_NIGHT_START', '21:00')
-NIGHT_STOP = os.environ.get('RA_NIGHT_STOP', '09:45')
-MINUTES = int(os.environ.get('RA_WINDOW', '10'))
-WORKERS = [('_am', '00:00-14:30'), ('_pm', '14:30-23:59')]   # two passes fill the card better than one
-TRAIN_FROM = os.environ.get('RA_TRAIN_FROM', '05:00')   # the night's last hours go to the student
-MARGIN = int(os.environ.get('RA_MARGIN', '45'))          # auto_label will not start a window it cannot finish before that
-RESPAWN_GAP = 300                                        # seconds; a pass that dies at once is not restarted every minute
-KEEP_DAYS = int(os.environ.get('RA_KEEP_DAYS', '14'))        # raw footage older than this may go
+KEEP_DAYS = int(os.environ.get('RA_KEEP_DAYS', '14'))        # raw footage older than this may go when the disk is low
 FREE_FLOOR_GB = float(os.environ.get('RA_FREE_GB', '150'))
 PLAN = os.path.join(ROOT, 'data', 'keeper_plan.json')
-# What the nights are for, read every minute so it changes without a restart. On 23.09 the
-# owner stopped the teachers' whole-day labelling and the nightly student: the ground truth
-# now comes from his own door labels, and the nights go to ReID and the live system.
-# 25.09: 'raw': false stops the raw recording of both cameras; the live counter keeps running.
-# 06.10: 'live': false -- the owner retired the live counter (retail_analytics run_live.py): it is not started and a
-# running one is stopped; the system that replaces it is built on SAM 3.1's design (docs/HISTORY.md, section 52).
-PLAN_DEFAULT = {'teachers': True, 'student_seg': True, 'raw': True, 'live': True, 'door': False, 'door_hours': '10:00-21:00'}
-# 08.10: 'door': true -- the new live door (door_live.py: small SAM 3.1, the owner's inside/outside model and shop line,
-# the role by accumulation) runs on camera 1 in door_hours, restarted when it dies; it ends itself at closing time.
+# What runs: the settings file (CCTV_DOOR, CCTV_CRM, CCTV_RAW, CCTV_IDENTITY, CCTV_DOOR_HOURS); data/keeper_plan.json,
+# when it exists, wins key by key -- it is read every minute, so a switch there needs no restart.
+PLAN_DEFAULT = {'door_seg': settings.flag('CCTV_DOOR'), 'crm': settings.flag('CCTV_CRM'), 'raw': settings.flag('CCTV_RAW'),
+                'identity': settings.flag('CCTV_IDENTITY'), 'door_hours': os.environ.get('CCTV_DOOR_HOURS', '09:50-21:00')}
 
 
 def plan():
@@ -120,17 +104,8 @@ def stop_recorders():
             log('raw: requested clean stop of recorder %s (pid %d)' % (cam, pid))
 
 
-def stop_live():
-    """The plan retired the live counter: end every run_live.py of retail_analytics, with its children."""
-    for l in running('run_live.py'):
-        pid, _, cmd = l.partition('|')
-        if 'retail_analytics' not in cmd or 'run_live.py' not in cmd:
-            continue
-        kill(pid.strip())
-        log('plan: live counter switched off, stopped run_live.py (pid %s)' % pid.strip())
-
-
 CAMERA1 = (os.environ.get('RA_CAM_CAM1_IP', '192.168.99.241'), 554)
+
 _camera_was = [None]
 
 
@@ -147,11 +122,6 @@ def camera_up(addr=CAMERA1, timeout=3):
         log('camera 1 %s: %s' % ('answers' if up else 'does not answer', '%s:%d' % addr))
         _camera_was[0] = up
     return up
-
-
-def start_door():
-    import door_live_ctl
-    door_live_ctl.start(until=plan().get('door_hours', '10:00-21:00').split('-')[1])
 
 
 def start_door_seg():
@@ -183,25 +153,20 @@ def start_identity():
                      stdout=out, stderr=subprocess.STDOUT, **detached())
 
 
-def raw_hours(now):
-    """15.10 owner: record both cameras only an hour or two a day, the busiest (plan 'raw_hours', e.g. '15:00-17:00');
-    no 'raw_hours' -> all day, as before."""
-    h = plan().get('raw_hours')
-    if not h:
-        return True
-    a, b = h.split('-')
-    return a <= now.strftime('%H:%M') < b
-
-
 def door_hours(now):
     a, b = plan().get('door_hours', '10:00-21:00').split('-')
     return a <= now.strftime('%H:%M') < b
 
 
-def start_live():
-    spawn('run_live', [os.path.join(settings.RETAIL, 'scripts', 'run_live.py'),
-                       '--crm', '--hours', '10-21'],
-          cwd=settings.RETAIL)
+def start_crm():
+    """09.10: the live door's crossings -> the Refloor CRM (door_crm.py, the base python, no GPU)."""
+    out = os.path.join(ROOT, 'data', 'live', 'crm')
+    os.makedirs(out, exist_ok=True)
+    log_ = open(os.path.join(out, 'door_crm.out'), 'a', encoding='utf-8')
+    log_.write('\n==== %s ====\n' % time.strftime('%Y-%m-%d %H:%M:%S'))
+    py = os.path.join(os.path.dirname(PY), 'python.exe') if PY.lower().endswith('pythonw.exe') else PY
+    subprocess.Popen([py, os.path.join(ROOT, 'door_crm.py')], cwd=ROOT, stdout=log_, stderr=subprocess.STDOUT,
+                     env=dict(os.environ, PYTHONIOENCODING='utf-8'), **detached())
 
 
 def ensure_jupyter():
@@ -229,8 +194,8 @@ def ensure_jupyter():
     time.sleep(10)
 
 
-def start_labeler():
-    spawn('labeler', ['label_pieces.py'])
+def start_site():
+    spawn('site', ['review_site.py'])
 
 
 def tunnel_up(port, name):
@@ -278,7 +243,7 @@ def answers(url, port):
 
 def read_urls():
     found = {}
-    for name, port, extra in (('labeler', 5070, ('cf_label.log', '_cf_pairs.log', '_cf_annotate.log')),
+    for name, port, extra in (('labeler', settings.SITE_PORT, ('cf_label.log', '_cf_pairs.log', '_cf_annotate.log')),
                               ('jupyter', 8888, ('cf_jupyter.log',)), ('git', GIT_PORT, ())):
         cands, seen = [], set()
         for c in [os.path.join(LOGS, 'cf_%s.log' % name)] + [os.path.join(base, e) for base in (LOGS, HOME) for e in extra]:
@@ -308,9 +273,9 @@ def notify_urls(urls):
     data/logs/notify_topic.txt; no file -> nothing is sent). Addresses only: no site key, no Jupyter token."""
     import urllib.request
     tf = os.path.join(LOGS, 'notify_topic.txt')
-    if not os.path.exists(tf):
+    topic = os.environ.get('CCTV_NTFY_TOPIC') or (open(tf).read().strip() if os.path.exists(tf) else '')
+    if not topic:
         return
-    topic = open(tf).read().strip()
     text = 'Новые адреса машины магазина (%s):\nсайт: %s/visitpairs\njupyter: %s' % (
         datetime.now().strftime('%d.%m %H:%M'), urls.get('labeler', '?'), urls.get('jupyter', '?'))
     if urls.get('git'):
@@ -324,7 +289,7 @@ def notify_urls(urls):
         log('ntfy failed: %s' % str(exc)[:200])
 
 
-# ---------------------------------------------------------------- night work
+# ---------------------------------------------------------------- disk
 
 
 def recorded_days():
@@ -336,138 +301,8 @@ def recorded_days():
     return sorted(days)
 
 
-def coverage(day, rng=None):
-    """(windows ready, windows of the day or of one worker's part of it, windows set aside).
-    A set-aside window is one that failed again and again: it must not hold the queue."""
-    try:
-        todo = windows(day, MINUTES)
-    except Exception:
-        return 0, 0, 0
-    if rng:
-        a, b = [datetime.strptime(x, '%H:%M').time() for x in rng.split('-')]
-        todo = [t for t in todo if a <= t.time() < b]
-    clips = os.path.join(ROOT, 'data', 'raw_clips')
-    failures = load_failures(ROOT)
-    done = held = 0
-    for t in todo:
-        key = clip_key(day, t, clips)
-        if clip_ready(os.path.join(clips, key)):
-            done += 1
-        elif set_aside(failures.get(key)):
-            held += 1
-    return done, len(todo), held
-
-
-def still_recording(day):
-    last = 0.0
-    for cam in ('cam1', 'cam2'):
-        for p in glob.glob(os.path.join(RAW, cam, day, '*.mp4')):
-            last = max(last, os.path.getmtime(p))
-    return last and (time.time() - last) < 3600
-
-
-def next_day(rng=None):
-    """Oldest day that still has windows to label in this worker's part of it."""
-    for day in recorded_days():
-        if still_recording(day):
-            continue
-        done, total, held = coverage(day, rng)
-        if total and done + held < total:
-            return day, done, total, held
-    return None, 0, 0, 0
-
-
-def pass_alive(tag):
-    """Fresh heartbeat AND a live process: a pass that finished used to keep its slot for
-    45 minutes, so the next day started an hour late and the card sat idle."""
-    hb = os.path.join(LOGS, 'autolabel%s.heartbeat' % tag)
-    if not os.path.exists(hb) or time.time() - os.path.getmtime(hb) >= 2700:
-        return False
-    try:
-        pid = int(open(hb).read().split()[0])
-    except Exception:
-        return True                    # cannot tell whose it is: keep the patient rule
-    return pid_alive(pid)
-
-
-def window_fits(now):
-    """auto_label refuses to start a window it cannot finish before the student's hours;
-    do not launch a pass only to hear that."""
-    end = datetime.strptime(TRAIN_FROM, '%H:%M').time()
-    stop = datetime.combine(now.date(), end)
-    if stop <= now:
-        stop += timedelta(days=1)
-    return now + timedelta(minutes=MARGIN) < stop
-
-
-def clear_stale(tag):
-    """A pass that stopped reporting is killed with its children before a new one starts:
-    two workers grinding the same window would waste the night and race on its files."""
-    hb = os.path.join(LOGS, 'autolabel%s.heartbeat' % tag)
-    if not os.path.exists(hb):
-        return
-    try:
-        pid = int(open(hb).read().split()[0])
-    except Exception:
-        pid = 0
-    if pid and pid_alive(pid):
-        kill(pid)
-        log('pass%s stopped reporting, killed it (pid %d) before starting a new one' % (tag, pid))
-    os.remove(hb)
-
-
-def training_hours(now):
-    """The tail of the night: teachers stop labelling and the student learns from what
-    the owner reviewed during the day."""
-    a = datetime.strptime(TRAIN_FROM, '%H:%M').time()
-    b = datetime.strptime(NIGHT_STOP, '%H:%M').time()
-    return a <= now.time() < b
-
-
-def in_night(now):
-    a = datetime.strptime(NIGHT_START, '%H:%M').time()
-    b = datetime.strptime(NIGHT_STOP, '%H:%M').time()
-    return now.time() >= a or now.time() < b
-
-
-def authorized_visit_worker(pid, now=None):
-    """Owner-approved night visits are separate from disabled legacy teachers."""
-    now = now or datetime.now()
-    h = now.strftime('%H:%M')
-    if not (h >= '21:05' or h < '09:30'):
-        return False
-    try:
-        import psutil
-        worker = psutil.Process(pid)
-        if worker.environ().get('RA_VISITS_NIGHT') != '1':
-            return False
-        return any(any(os.path.basename(arg) == 'night_visits.py' for arg in parent.cmdline())
-                   and os.path.normcase(parent.cwd()) == os.path.normcase(ROOT)
-                   for parent in worker.parents())
-    except (OSError, ValueError, psutil.Error):
-        return False
-
-
-def stop_teachers():
-    stopped = []
-    for pat in ('auto_label.py', 'detect_raw.py'):   # only what holds the card; cutting pictures is free
-        for l in running(pat):
-            pid = int(l.split('|')[0].strip())
-            if pat == 'detect_raw.py' and authorized_visit_worker(pid):
-                continue
-            kill(pid)
-            stopped.append(pat)
-    if stopped:
-        log('shop hours: teachers stopped, the card is the counter\'s')
-    for f in glob.glob(os.path.join(LOGS, 'autolabel*.heartbeat')):
-        os.remove(f)
-
-
-# ---------------------------------------------------------------- disk
-
-
 def prune_raw():
-    """Only remove fully labelled days older than KEEP_DAYS when disk space is low."""
+    """When the disk runs low, remove raw days older than KEEP_DAYS, oldest first."""
     free = shutil.disk_usage(ROOT).free / 2**30
     if free > FREE_FLOOR_GB:
         return
@@ -475,16 +310,13 @@ def prune_raw():
     for day in recorded_days():
         if free > FREE_FLOOR_GB:
             return
-        done, total, _ = coverage(day)       # strict: a set-aside window was never labelled
-        covered = total and done >= total
-        # with the teachers off no day ever becomes covered: then age alone decides
-        if day >= cutoff or (not covered and plan()['teachers']):
+        if day >= cutoff:
             continue
         for cam in ('cam1', 'cam2'):
             d = os.path.join(RAW, cam, day)
             if os.path.isdir(d):
                 shutil.rmtree(d, ignore_errors=True)
-        log('disk at %.0f GB: removed raw %s (%s)' % (free, day, 'labelled' if covered else 'older than %d days' % KEEP_DAYS))
+        log('disk at %.0f GB: removed raw %s (older than %d days)' % (free, day, KEEP_DAYS))
         free = shutil.disk_usage(ROOT).free / 2**30
 
 
@@ -497,9 +329,8 @@ def main():
         singleton.__enter__()
     except TimeoutError:
         return
-    log('keeper up: nights %s-%s, %d-minute windows, two teachers' % (NIGHT_START, NIGHT_STOP, MINUTES))
+    log('keeper up')
     last_disk = 0
-    last_spawn = {}
     while True:
         try:
             beat()
@@ -511,13 +342,7 @@ def main():
                 ensure_recorders()
             else:
                 stop_recorders()
-            if not p['live']:
-                stop_live()
-            elif camera_up():           # the counter's own RetailAnalytics task restarts it anyway; do not fight it
-                ensure('live counter', 'run_live.py', start_live)
-            if p.get('door') and door_hours(datetime.now()) and camera_up():
-                ensure('live door', 'door_live.py', start_door)
-            if p.get('door_seg') and door_hours(datetime.now()) and camera_up():    # 14.10: the new live door
+            if p.get('door_seg') and door_hours(datetime.now()) and camera_up():    # 14.10: the live door
                 ensure('live door (doorseg_c)', 'door_live_seg.py', start_door_seg)
             # 20.10 owner: one visit ID per door event, 09:50-21:40 ('identity': false in the plan switches it off)
             if p.get('identity', True) and IDENTITY_HOURS[0] <= datetime.now().strftime('%H:%M') < IDENTITY_HOURS[1]:
@@ -528,85 +353,26 @@ def main():
                     not running('door_event_feats.py') and \
                     not os.path.exists(os.path.join(ROOT, 'data', 'door_identity', today, 'compare.json')):
                 try:
-                    subprocess.run([sys.executable.replace('pythonw.exe', 'python.exe'), os.path.join(ROOT, 'door_count_compare.py'),
+                    subprocess.run([PY.replace('pythonw.exe', 'python.exe'), os.path.join(ROOT, 'door_count_compare.py'),
                                     today], cwd=ROOT, timeout=120, capture_output=True, creationflags=winflags(0x08000000))
                     log('door count compared for %s' % today)
                 except Exception as exc:
                     log('door count compare failed: %s' % str(exc)[:200])
             # 09.10: the crossings -> the Refloor CRM, all day (cards that did not go are retried until they do)
             if p.get('crm'):
-                import door_live_ctl
-                ensure('CRM sender', 'door_crm.py', door_live_ctl.crm)
+                ensure('CRM sender', 'door_crm.py', start_crm)
             else:
                 for l in running('door_crm.py'):
                     kill(l.split('|')[0].strip(), tree=False)
                     log('plan: CRM sender switched off, stopped')
-            # 08.10: after closing, the night teacher over the day's clips (door_night.py), once per day
-            end = p.get('door_hours', '10:00-21:00').split('-')[1]
-            if p.get('door') and p.get('door_night', True) and datetime.now().strftime('%H:%M') >= end and \
-                    not running('door_live.py') and not running('door_night.py'):
-                import door_live_ctl
-                day = datetime.now().strftime('%Y%m%d')
-                if not os.path.exists(os.path.join(ROOT, 'data', 'live', 'night', day + '.started')):
-                    door_live_ctl.night(day)
-                    log('night teacher started for %s' % day)
-            # 09.10: after closing, the role model learns from the owner's /liveevents answers, once per day
-            if p.get('door') and p.get('role_learn', True) and datetime.now().strftime('%H:%M') >= end and \
-                    not running('door_live.py') and not running('staff_live_learn.py'):
-                import door_live_ctl
-                day = datetime.now().strftime('%Y%m%d')
-                if not os.path.exists(os.path.join(ROOT, 'data', 'staff', 'live_learn', day + '.started')):
-                    door_live_ctl.learn(day)
-                    log('role learning started for %s' % day)
-            ensure('review site', 'label_pieces.py', start_labeler)
+            ensure('review site', 'review_site.py', start_site)
             ensure_jupyter()
-            tunnel_up(5070, 'labeler')
+            tunnel_up(settings.SITE_PORT, 'labeler')
             tunnel_up(8888, 'jupyter')
             if listening(GIT_PORT):
                 tunnel_up(GIT_PORT, 'git')
             read_urls()
-
-            now = datetime.now()
-            p = plan()
-            if not p['teachers']:
-                stop_teachers()
-            if not p['student_seg']:
-                for l in running('train_student_seg.py'):
-                    kill(l.split('|')[0].strip())
-                    log('plan: student training switched off, stopped')
-            if training_hours(now):
-                stop_teachers()
-                from train_student_seg import should_train
-                if p['student_seg'] and not running('train_student_seg.py') and should_train(now):
-                    log('student training hours: starting')
-                    spawn('train_student', ['train_student_seg.py'])
-                    time.sleep(30)
-            elif in_night(now):
-                if p['teachers'] and window_fits(now):
-                    for tag, rng in WORKERS:      # each worker takes the oldest day with work left in its own half
-                        if pass_alive(tag) or time.time() - last_spawn.get(tag, 0) < RESPAWN_GAP:
-                            continue
-                        day, done, total, held = next_day(rng)
-                        if not day:
-                            continue
-                        clear_stale(tag)
-                        log('night work on %s%s (%d/%d windows covered%s)' % (
-                            day, tag, done, total, ', %d set aside after repeated failures' % held if held else ''))
-                        spawn('autolabel%s' % tag, ['auto_label.py', day, str(MINUTES), TRAIN_FROM],
-                              env={'RA_RANGE': rng, 'RA_WORKER': tag})
-                        last_spawn[tag] = time.time()
-                        time.sleep(20)
-            else:
-                stop_teachers()
-                for l in running('train_student_seg.py'):
-                    kill(l.split('|')[0].strip())
-                    log('shop hours: student training stopped')
-
             if time.time() - last_disk > 1800:
-                from visit_media import prune_media
-                removed = prune_media(ROOT, datetime.now())
-                if removed:
-                    log('expired visit media: %d files older than 30 days' % removed)
                 prune_raw(); last_disk = time.time()
         except Exception:
             import traceback

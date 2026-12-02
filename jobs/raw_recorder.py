@@ -21,8 +21,11 @@ import os, sys, json, time, shutil, signal, subprocess, threading
 from collections import deque
 from datetime import datetime, timedelta
 
-HOME = os.environ.get('CCTV_HOME') or r'C:\Users\ArykovAA'     # pid/stop/log files of the recorders
-ROOT = os.environ.get('CCTV_RETAIL') or os.path.join(HOME, 'cctv_ai', 'retail_analytics')
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'multicam'))
+import settings  # noqa: E402  (folders and the settings file)
+
+HOME = settings.HOME            # pid/stop/log files of the recorders
+ROOT = settings.RETAIL          # runs/raw/<camera>/ lands here
 # One process per camera. Each owns runs/raw/<camera>/ and applies its disk cap
 # only there, so one camera's recorder can never prune the other's footage (or
 # the first two cam1 days, which live directly under runs/raw/<day>).
@@ -205,7 +208,7 @@ def main():
     if camera_lock is None:
         log('another recorder for this camera is already running')
         return
-    sys.path.insert(0, ROOT)
+    sys.path.insert(0, settings.RA_CODE)
     os.chdir(ROOT)
     import imageio_ffmpeg
     from retail_analytics.config import load_config, load_dotenv, CameraConfig

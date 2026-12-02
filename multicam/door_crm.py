@@ -92,10 +92,12 @@ def role_of(e, updates, waited):
 
 
 def count_mode():
+    """'visit' (03.11 owner: one card per visit) or 'raw' (every crossing). data/live/crm/count_mode.txt wins over the
+    settings file (CCTV_CRM_COUNT), so it can be switched without a restart."""
     try:
         return (OUT / 'count_mode.txt').read_text(encoding='utf-8').strip() or 'raw'
     except OSError:
-        return 'raw'
+        return os.environ.get('CCTV_CRM_COUNT', 'raw')
 
 
 def visit_counts(days):
@@ -123,7 +125,7 @@ def crossing(e, role, p_staff):
 
 
 def sink(dry):
-    sys.path.insert(0, str(RA))
+    sys.path.insert(0, settings.RA_CODE)
     from retail_analytics.config import load_config
     from retail_analytics.sinks.crm_sink import CameraCardsSink
     cwd = os.getcwd()
@@ -136,7 +138,7 @@ def sink(dry):
     crm.enabled = True                                 # the old service ran with --crm
     crm.dry_run = bool(dry)
     if not crm.token and not dry:
-        raise SystemExit('no CRM token (%s in %s)' % (crm.token_env, RA / '.env'))
+        raise SystemExit('no CRM token: set %s in config/cctv.env' % crm.token_env)
     return CameraCardsSink(crm, OUT), crm
 
 

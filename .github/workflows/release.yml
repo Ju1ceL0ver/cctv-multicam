@@ -16,7 +16,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Version matches VERSION file
-        run: test "${GITHUB_REF_NAME#v}" = "$(cat VERSION)"
+        run: |
+          test "${GITHUB_REF_NAME#v}" = "$(cat VERSION)"
+          grep -q "cctv-multicam:$(cat VERSION)$" compose.yaml   # compose.yaml runs this same release
       - name: Free disk space (torch with CUDA is large)
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL

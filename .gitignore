@@ -1,7 +1,8 @@
 # Code only. Video, frames, weights, recordings and secrets never go into git.
 .env
 *.env
-!.env.example
+config/cctv.env
+!config/cctv.env.example
 *_key.txt
 _jupyter_token.txt
 
@@ -33,16 +34,12 @@ retail_analytics/models/*
 *.zip
 *.7z
 
-# zone_lab working files (copies of machine data)
-multicam/zone_lab/*.json.gz
-multicam/zone_lab/dsc_cache/
-multicam/zone_lab/rowcache/
-multicam/zone_lab/results.jsonl
-multicam/zone_lab/*.log
-multicam/zone_lab/answers.json
-multicam/zone_lab/items.json
-multicam/inout_lab/labels_2class.json
+# machine-only files next to the code
 multicam/runs
+multicam/zone_lab/*.json*
+multicam/zone_lab/rowcache/
+multicam/inout_lab/
+volumes/
 
 # python / tools
 __pycache__/
