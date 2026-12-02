@@ -12,6 +12,7 @@ import settings
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
+os.environ.setdefault('OPENCV_FFMPEG_CAPTURE_OPTIONS', 'rtsp_transport;tcp')   # UDP loses packets and shreds tracks
 LIVE = Path(os.environ.get('RA_LIVE_OUT') or ROOT / 'data' / 'live')   # 09.10: tests on records write elsewhere
 
 TICK = 0.08
