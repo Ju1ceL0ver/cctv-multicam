@@ -1,0 +1,16 @@
+
+СВЕЖИЙ ПОДТВЕРЖДЁННЫЙ РЕЗУЛЬТАТ00:33 UTC+7: controller127184→77360,
+worker3000→101204, retry работает,40acceptedupdates/step20644. Отсутствующие
+4framewindows у32893/34149 обработаны безостановки,146currentlyusableиз148
+allowedTRAIN. Первый DURABLE trained checkpoint20636/32updates в00:32:21:
+SHA0324c9c67b823852b448e8e8afe9d631f728d1c71f1ea31ab32e326d01f94277,
+141136253bytes. CPU hardguard проверил finite model ИAdam, savedprecisionbf16,
+loss_precisionfp32, all18headAdamstates present, изменения всех18headparams
+vsinitial20604 (Fingerprint maxdelta~.00288, ConvGRU~.00248). SourceCfinalSHA
+unchanged, cuda_initializedFalse. Immutablecopy
+quality_backups/doorseg_sequence_first_training_20261011/step20636_0324c9c67b82.pt
++report.json. Это реальные обученные головы/сохранённое состояние, но ещё
+НЕ доказанный приростVAL. Artifactsequence_full_launch_20261011.json.
+Baseline400 F1.928571/IoU.903687/links.982796 остаётся; firstposttrain400VAL
+на2000новыхacceptedupdates. Nightcontroller самостоятельно до09:35,
+foreign/liveactivitypriority сохранён; scheduler PAUSED не изменён.
