@@ -18,6 +18,9 @@ def site(tmp_path, monkeypatch):
     snaps = live / 'snapshots' / '20260918'
     snaps.mkdir(parents=True)
     root.mkdir()
+    monkeypatch.setenv('CCTV_RETAIL', str(tmp_path / 'retail_analytics'))
+    import settings
+    monkeypatch.setattr(settings, 'RETAIL', str(tmp_path / 'retail_analytics'))
     monkeypatch.delenv('RA_LIVE_DIR', raising=False)
     rows = []
     for k, (t, ev) in enumerate([('10:00:01', 'entry'), ('10:00:03', 'exit'), ('10:05:00', 'exit'),

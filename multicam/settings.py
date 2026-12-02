@@ -9,7 +9,17 @@ import sys
 WINDOWS = os.name == 'nt'
 ROOT = os.path.dirname(os.path.abspath(__file__))                  # .../multicam
 DATA = os.path.join(ROOT, 'data')                                  # in Docker: a mounted volume
-HOME = os.environ.get('CCTV_HOME') or os.path.dirname(os.path.dirname(ROOT))
+def _home():
+    """The folder that holds cctv_ai: <home>/cctv_ai/multicam (old layout) or <home>/cctv_ai/<checkout>/multicam."""
+    p = ROOT
+    while os.path.dirname(p) != p:
+        if os.path.basename(p).lower() == 'cctv_ai':
+            return os.path.dirname(p)
+        p = os.path.dirname(p)
+    return os.path.dirname(os.path.dirname(ROOT))
+
+
+HOME = os.environ.get('CCTV_HOME') or _home()
 AI = os.environ.get('CCTV_AI_DIR') or os.path.join(HOME, 'cctv_ai')  # venvs, models, the old counter
 RETAIL = os.environ.get('CCTV_RETAIL') or os.path.join(AI, 'retail_analytics')
 MODELS = os.environ.get('CCTV_MODELS') or os.path.join(RETAIL, 'models')

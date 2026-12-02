@@ -18,7 +18,8 @@ def build(root):
  assert not set(DAYS)&{v['day'] for v in old.values()},'Held days already in staff feature table'
  report=json.loads((root/'data'/'staff'/'improve_20261008'/'report.json').read_text())
  assert not set(DAYS)&set(report['train_days']+report['test_days']), 'Days previously used by selected model'
- source=root.parent/'retail_analytics'/'runs'/'live'/'entrance_events.jsonl'
+ import settings
+ source=Path(settings.RETAIL)/'runs'/'live'/'entrance_events.jsonl'
  imgs=out/'images';imgs.mkdir(exist_ok=True)
  items={};missing=0;counts={d:0 for d in DAYS}
  for line in source.open(encoding='utf-8'):

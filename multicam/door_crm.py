@@ -34,7 +34,8 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 LIVE = Path(os.environ.get('RA_LIVE_OUT') or ROOT / 'data' / 'live')
-RA = Path(os.environ.get('RA_RETAIL_ROOT') or ROOT.parent / 'retail_analytics')
+import settings  # noqa: E402
+RA = Path(os.environ.get('RA_RETAIL_ROOT') or settings.RETAIL)
 OUT = LIVE / 'crm'
 ROLE_WAIT = 120.0
 ID_WAIT = 600.0

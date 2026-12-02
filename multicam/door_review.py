@@ -32,7 +32,8 @@ def live_dir(root):
     own = os.environ.get('RA_LIVE_DIR')
     if own:
         return Path(own)
-    return Path(root).resolve().parent / 'retail_analytics' / 'runs' / 'live'
+    import settings
+    return Path(settings.RETAIL) / 'runs' / 'live'
 
 
 def _all_events(root):

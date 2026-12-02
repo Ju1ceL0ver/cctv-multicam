@@ -63,7 +63,7 @@ def log(text):
 
 
 def camera_url():
-    ra = ROOT.parent / 'retail_analytics'
+    ra = Path(settings.RETAIL)
     sys.path.insert(0, str(ra))
     from retail_analytics.config import load_config, load_dotenv
     try:
