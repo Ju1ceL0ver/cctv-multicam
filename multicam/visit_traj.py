@@ -1,4 +1,4 @@
-"""Smooth floor trajectory of one person and staff interactions (owner's plan, AGENTS.md section 8).
+"""Smooth floor trajectory of one person and staff interactions (owner's plan, docs/OPERATIONS.md section 8).
 
 smooth(): constant-velocity Kalman on the floor (metres) with per-observation noise (foot seen vs
 placed by head and height), outlier rejection by Mahalanobis gate, a speed cap and an RTS pass back

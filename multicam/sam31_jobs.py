@@ -14,6 +14,7 @@ and when a camera's window is complete, puts it together and joins the pieces of
 
 usage: sam31_jobs.py hub [DAY ...] | stills      (data/sam31_jobs/)"""
 import json
+import settings
 import os
 import secrets
 import shutil
@@ -29,13 +30,13 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 JOBS = ROOT / 'data' / 'sam31_jobs'
 SEG = ROOT / 'data' / 'sam31_seg'
-KEY_FILE = ROOT.parent.parent / '_workers_key.txt'
+KEY_FILE = Path(settings.HOME) / '_workers_key.txt'
 SESSION = int(os.environ.get('RA_S31_SESSION', '160'))
 OVERLAP = 8
 SPARE_S = 8 * 60                     # a claimed job not back within this is given to another worker too
 KEEP_READY = 20                     # prepare the next window when fewer open jobs than this
-S3 = r'C:\Users\ArykovAA\cctv_ai\venv_sam3\Scripts\python.exe'
-RF = r'C:\Users\ArykovAA\cctv_ai\venv_rfdetr\Scripts\python.exe'
+S3 = settings.PY_SEG
+RF = settings.PY_REID
 EXAM = '20260918'                   # the exam day: never labelled for training
 DAYS = ['20260922', '20260917', '20260920', '20260921', '20260923', '20260919']
 _lock = threading.Lock()

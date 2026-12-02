@@ -15,6 +15,7 @@ Every EVAL_EVERY minutes the whole small SAM (student encoder + short heads) is 
 
 usage (venv_sam3, the card): sam31_heads.py OUT STUDENT_CKPT [STOP HH:MM]  -> runs/OUT/{heads.pt, progress.md, log.jsonl}"""
 import copy
+import settings
 import json
 import math
 import os
@@ -222,7 +223,7 @@ def save(run, students, step):
 
 
 def check(run, student_ckpt, tag):
-    py = ROOT.parent / 'venv_sam3' / 'Scripts' / 'python.exe'
+    py = Path(settings.PY_SEG)
     ev = run / 'evals'
     ev.mkdir(exist_ok=True)
     out = ev / ('%s.json' % tag)

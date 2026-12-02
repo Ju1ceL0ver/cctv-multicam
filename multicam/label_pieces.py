@@ -5,6 +5,7 @@ Each piece is one continuous track fragment from one camera, shown as a strip of
 already used in this clip are offered as buttons, so 'the same person as before'
 is one click, and a new person is one key."""
 import os, json, glob, secrets, re
+import settings
 from pathlib import Path
 from review_store import read_state, transact, review_groups, Conflict
 from storage import read_json
@@ -12,7 +13,7 @@ from flask import Flask, jsonify, request, send_file, abort, redirect, make_resp
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CLIPS = os.environ.get('RA_CLIPS_ROOT', os.path.join(ROOT, 'data', 'raw_clips'))
-KEY_FILE = os.path.join(os.path.dirname(os.path.dirname(ROOT)), '_labelers_key.txt')
+KEY_FILE = os.path.join(settings.HOME, '_labelers_key.txt')
 KEY = open(KEY_FILE).read().strip() if os.path.exists(KEY_FILE) else 'cctv'
 app = Flask(__name__)
 

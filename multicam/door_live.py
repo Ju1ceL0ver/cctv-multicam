@@ -14,6 +14,7 @@ data/live/status_cam1.json.
 
 usage (venv_sam3, the card): door_live.py STUDENT_CKPT HEADS_CKPT RULE_NAME [--source VIDEO_FILE] [--minutes M]"""
 import json
+import settings
 import os
 import queue
 import shutil
@@ -41,7 +42,7 @@ _SF = Path(__file__).resolve().parent / 'data' / 'door_v2' / 'side_final.json'
 SMALL = (json.load(open(_SF)).get('small_masks', False) if _SF.exists() else False) or os.environ.get('RA_LIVE_SMALL') == '1'
 if SMALL:                                        # 08.10: masks at 1280 x 720 (all the door needs), kept in memory per window
     W, H = 1280, 720
-RF = r'C:\Users\ArykovAA\cctv_ai\venv_rfdetr\Scripts\python.exe'
+RF = settings.PY_REID
 os.environ.setdefault('OPENCV_FFMPEG_CAPTURE_OPTIONS', 'rtsp_transport;tcp')
 
 

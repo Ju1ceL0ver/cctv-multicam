@@ -8,6 +8,7 @@ TransReID ViT MSMT17 (clothes, 3840 = global + 4 local) and CSCI EVA02-L LTCC (b
 
 usage: track_emb.py DAY [K]   -> data/stitch/DAY_teachers.npz {keys, cloth, shape} (each the normalised mean)"""
 import importlib.util
+import settings
 import json
 import os
 import sys
@@ -20,7 +21,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-E = Path(r'C:\Users\ArykovAA\cctv_ai\ext')
+E = Path(settings.EXT)
 TAG = 'yolo26x-seg'
 
 

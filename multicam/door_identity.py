@@ -4,6 +4,7 @@ The automatic matcher uses appearance and chronology only. Owner labels are read
 only by `bench`, never by `match`. Ambiguous exits remain unresolved.
 """
 import argparse
+import settings
 import hashlib
 import json
 import os
@@ -39,7 +40,7 @@ def prepare(day,root=ROOT,mask_snapshots=False):
         if not ('21:00'<=time.strftime('%H:%M') or time.strftime('%H:%M')<'09:30'):
             raise RuntimeError('GPU snapshot preparation is night-only')
         from ultralytics import YOLO
-        segmenter=YOLO(r'C:\Users\ArykovAA\cctv_ai\retail_analytics\models\yolo26x-seg.pt')
+        segmenter=YOLO(settings.model('yolo26x-seg.pt'))
     prepared=[]
     for e in chosen:
         folder=out/'views'/e['key'];manifest=read_json(folder/'manifest.json',{})

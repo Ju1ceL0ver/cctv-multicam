@@ -53,7 +53,7 @@ WHOLENESS = ('whole', 'partial', 'unsure')     # is anything of this person miss
 # desk, a "visit" in nearly every ten-minute window. He is not a shopper, so he is answered
 # with one key and kept out of the acceptance number instead of being judged 120 times.
 KIND = ('customer', 'staff')
-ASSISTANTS = ('claude',)                       # who may have put a suggestion on screen
+ASSISTANTS = ('draft', 'claude')              # who may have put a suggestion on screen ('claude': tag of answers before 12.2026)
 
 
 def _suggestions_path(day, root):

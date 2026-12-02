@@ -21,8 +21,8 @@ import os, sys, json, time, shutil, signal, subprocess, threading
 from collections import deque
 from datetime import datetime, timedelta
 
-HOME = r'C:\Users\ArykovAA'
-ROOT = os.path.join(HOME, 'cctv_ai', 'retail_analytics')
+HOME = os.environ.get('CCTV_HOME') or r'C:\Users\ArykovAA'     # pid/stop/log files of the recorders
+ROOT = os.environ.get('CCTV_RETAIL') or os.path.join(HOME, 'cctv_ai', 'retail_analytics')
 # One process per camera. Each owns runs/raw/<camera>/ and applies its disk cap
 # only there, so one camera's recorder can never prune the other's footage (or
 # the first two cam1 days, which live directly under runs/raw/<day>).

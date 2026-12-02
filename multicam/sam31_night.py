@@ -5,6 +5,7 @@ venv_rfdetr). Never 18.09 (the exam day). Stops starting new work at DEADLINE.
 
 usage: sam31_night.py [DEADLINE HH:MM] [DAY ...]   -> data/sam31_seg/queue.json"""
 import json
+import settings
 import os
 import subprocess
 import sys
@@ -13,8 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-S3 = r'C:\Users\ArykovAA\cctv_ai\venv_sam3\Scripts\python.exe'
-RF = r'C:\Users\ArykovAA\cctv_ai\venv_rfdetr\Scripts\python.exe'
+S3 = settings.PY_SEG
+RF = settings.PY_REID
 DAYS = ['20260919', '20260922', '20260917', '20260920', '20260921', '20260923']
 SEL = ROOT / 'data' / 'seg_datasets' / 'pseudo_20260925_more' / 'select'
 

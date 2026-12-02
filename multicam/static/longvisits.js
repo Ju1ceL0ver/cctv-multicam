@@ -284,7 +284,7 @@ function saveStaff() {
   touched = v.nodes[0];
   session.answered += 1;
   send({body: () => ({nodes: v.nodes, evidence: v.evidence, kind: 'staff', brief: true,
-                      ...(assisted ? {assisted: 'claude'} : {})}),
+                      ...(assisted ? {assisted: 'draft'} : {})}),
         revert: () => { v.judgement = was; v.retired = wasRetired; session.answered -= 1; index = from; }});
   move(1);
 }
@@ -303,7 +303,7 @@ function answerEdge(decision) {
   focus = null;
   const body = {action: 'link', decision, a: c.a, b: c.b,
                 evidence_a: c.evidence_a, evidence_b: c.evidence_b, brief: decision !== 'same',
-                ...(c.suggested ? {assisted: 'claude'} : {})};
+                ...(c.suggested ? {assisted: 'draft'} : {})};
   if (decision === 'same') merging = true;
   send({body: () => body,
         revert: () => { merging = false; local.delete(c.node); },
@@ -321,7 +321,7 @@ function save(wholeness) {
   const v = visit(), d = draft(), was = v.judgement, wasRetired = v.retired, from = index;
   const body = {nodes: v.nodes, evidence: v.evidence, purity: d.purity, wholeness,
                 foreign: d.purity === 'mixed' ? [...d.foreign] : [], brief: true,
-                ...(d.assisted ? {assisted: 'claude'} : {})};
+                ...(d.assisted ? {assisted: 'draft'} : {})};
   // Shown as answered at once, and taken back just as plainly if the server refuses it.
   v.judgement = {purity: d.purity, wholeness, foreign: body.foreign, evidence: v.evidence};
   v.retired = false;
@@ -404,7 +404,7 @@ function paint() {
     `отвечено ${c.answered} из ${c.long_visits} · осталось ${left}`
     + (rate ? ` · ${rate.toFixed(1)} в минуту · ещё ≈${soon(left / rate)}` : '')
     + (c.staff ? ` · сотрудник ${c.staff}` : '')
-    + (c.suggested ? ` · подсказок Claude ${c.suggested}` : '')
+    + (c.suggested ? ` · подсказок ${c.suggested}` : '')
     + (c.retired ? ` · ${c.retired} устарели после правок` : '');
 }
 
@@ -427,7 +427,7 @@ function fragmentCard(fragment, i, marking, foreign, compact) {
 function suggestionBox(s) {
   if (!s) return '';
   const trust = {high: 'уверенно', medium: 'средняя уверенность', low: 'низкая уверенность'}[s.confidence] || '';
-  return `<div class="proposal"><b>Claude предлагает: ${esc(s.text)}</b>${trust ? ` · ${trust}` : ''} · <kbd>Enter</kbd> — согласиться
+  return `<div class="proposal"><b>Подсказка: ${esc(s.text)}</b>${trust ? ` · ${trust}` : ''} · <kbd>Enter</kbd> — согласиться
     ${s.notes ? `<div class="hint">${esc(s.notes)}</div>` : ''}</div>`;
 }
 

@@ -78,7 +78,7 @@ The VM uses the same torch 2.13.0+cu130, torchvision 0.28.0+cu130 and Ultralytic
 
 `door_seg_colab.py` verifies the source manifest, initial checkpoint SHA256, successful step and finite model/optimizer before starting the unchanged batch-six training recipe (lr 1e-4, 400 validation moments, 2000 successful steps between checks). Two data workers fit the Colab CPU. New checkpoints and progress are backed up every two minutes; large checkpoints use 24-MiB HTTP pieces. `door_seg_colab_restore.py` on Windows verifies the completed SHA256 and finite model/optimizer, refuses a rollback over a newer local checkpoint, and restores atomically. The Colab sender waits for receiver acknowledgement. `COLAB_ACTIVE.json` blocks a duplicate Windows supervisor; ownership clears only after the final backup succeeds.
 
-The existing keepalive mechanism was found in `tennis-pose/tools/colab_keepalive.sh` and that project's AGENTS.md, lines 273 and 383: background computation does not keep the notebook kernel active, and overlapping `colab exec` commands have hung. The Mac now runs a kernel/job probe every three minutes under `caffeinate`. All executions use the serialized wrapper:
+The existing keepalive mechanism was found in `tennis-pose/tools/colab_keepalive.sh` and that project's notes, lines 273 and 383: background computation does not keep the notebook kernel active, and overlapping `colab exec` commands have hung. The Mac now runs a kernel/job probe every three minutes under `caffeinate`. All executions use the serialized wrapper:
 
 ```sh
 python3 tools/doorseg_colab_control.py exec --file /tmp/probe.py
@@ -291,7 +291,7 @@ unverified. The existing C recipe has not acquired these heads.
 
 ## Parallel visibility/completion work
 
-Sections 66–67 of AGENTS also record a separate owner-authorized `amodal_lab` experiment. Its mask-only spatial visibility classifier scored 32/41 (78.05%), balanced accuracy 80.39%, on validation day 18 September; its recorded MPS network median is 0.993 ms. Rich RGB completion scored hidden IoU 0.5068 across 24×13 synthetic occlusions, versus 0.4731 without RGB. Those are the other experiment's recorded results, not Windows measurements made here. Real hidden-leg recovery and independent event gains are not established. This is useful for a future visibility signal, but does not justify filling imagined feet into the live door geometry. These files, weights and owner annotations were preserved.
+Sections 66–67 of docs/HISTORY.md also record a separate owner-authorized `amodal_lab` experiment. Its mask-only spatial visibility classifier scored 32/41 (78.05%), balanced accuracy 80.39%, on validation day 18 September; its recorded MPS network median is 0.993 ms. Rich RGB completion scored hidden IoU 0.5068 across 24×13 synthetic occlusions, versus 0.4731 without RGB. Those are the other experiment's recorded results, not Windows measurements made here. Real hidden-leg recovery and independent event gains are not established. This is useful for a future visibility signal, but does not justify filling imagined feet into the live door geometry. These files, weights and owner annotations were preserved.
 
 Fourth fixed400-moment proxy evaluation at14:07UTC/step16604 after FP32 retry:
 found .9128, precision .9668, F1 .9390, maskIoU .9036, links .9849,

@@ -7,6 +7,7 @@
 
 The side setting is data/door_v2/side_final.json (door_combo.Live reads it), the stride comes from it as well."""
 import json
+import settings
 import os
 import socket
 import subprocess
@@ -17,8 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 LIVE = ROOT / 'data' / 'live'
 PID = LIVE / 'door_live.pid'
-SAM3 = r'C:\Users\ArykovAA\cctv_ai\venv_sam3\Scripts\python.exe'
-RF = r'C:\Users\ArykovAA\cctv_ai\venv_rfdetr\Scripts\python.exe'
+SAM3 = settings.PY_SEG
+RF = settings.PY_REID
 STUDENT = r'runs\s31micro_a\last.pt'
 RULE = 'micro1s3_live3'                 # only a fallback name: with side_final.json the door rule is not used
 VCVARS = r'C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat'
@@ -142,8 +143,8 @@ def stop():
     if not pid:
         print('not running')
         return
-    r = subprocess.run(['taskkill', '/PID', str(pid), '/F', '/T'], capture_output=True, text=True)
-    print('stopped' if r.returncode == 0 else 'taskkill: %s' % (r.stdout + r.stderr).strip())
+    import bg
+    print('stopped' if bg.kill(pid) else 'could not stop pid %s' % pid)
     PID.unlink(missing_ok=True)
 
 

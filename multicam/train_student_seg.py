@@ -1,5 +1,6 @@
 """Train one candidate per reviewed dataset version; never replace production weights."""
 import argparse
+import settings
 import json
 import os
 import sys
@@ -8,7 +9,7 @@ from pathlib import Path
 from storage import atomic_json, file_lock, read_json
 from export_seg_dataset import source_manifest, export
 ROOT=Path(__file__).resolve().parent
-MODELS=ROOT.parent/'retail_analytics/models'
+MODELS=Path(settings.MODELS)
 STATE=ROOT/'data/student_training_state.json'
 
 

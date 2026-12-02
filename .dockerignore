@@ -1,0 +1,16 @@
+.git
+.github
+**/__pycache__
+**/*.pyc
+.pytest_cache
+docs
+tests
+**/data
+retail_analytics/runs
+retail_analytics/models
+.env
+*.env
+**/*.mp4
+**/*.pt
+**/*.npz
+**/*.npy

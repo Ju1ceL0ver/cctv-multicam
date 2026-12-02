@@ -4,12 +4,13 @@ cut into 10-minute windows, each: yolo26x-seg on both cameras (every 3rd frame) 
 Waits for 21:05, stops before 09:30; a window already done is skipped, so a second night goes on.
 usage: night_visits.py [DAY] [FROM-TO] [--pilot]"""
 import argparse, os, subprocess, sys, time
+import settings
 from datetime import datetime, timedelta
 from pathlib import Path
 from storage import atomic_json, read_json
 ROOT = Path(__file__).resolve().parent
-PY = r'C:\Users\ArykovAA\AppData\Local\miniconda3\envs\cctv_base\python.exe'
-ROLE_PY = str(ROOT.parent / 'venv_rfdetr' / 'Scripts' / 'python.exe')
+PY = settings.PY_BASE
+ROLE_PY = settings.PY_REID
 DAY = time.strftime('%Y%m%d')
 SPAN = '13:01-17:00'
 WIN = 600
@@ -157,7 +158,7 @@ if __name__ == '__main__':
             if args.pilot:
                 env['RA_HOLD'] = 'inf'
                 env['RA_STRIDE'] = str(args.pilot_stride)
-                weights = ROOT.parent / 'retail_analytics/models/yolo26x-seg.pt'
+                weights = Path(settings.model('yolo26x-seg.pt'))
                 cmd.extend([str(weights), str(args.pilot_imgsz)])
             r = step('detect ' + clip, cmd, env)
             if r.returncode:

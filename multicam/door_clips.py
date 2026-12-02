@@ -30,7 +30,7 @@ def ffmpeg():
         import imageio_ffmpeg
         return imageio_ffmpeg.get_ffmpeg_exe()
     except Exception:
-        hits = glob.glob(r'C:\Users\ArykovAA\AppData\Local\miniconda3\envs\*\Lib\site-packages\imageio_ffmpeg\binaries\ffmpeg*.exe')
+        hits = glob.glob(os.path.join(os.path.expanduser('~'), 'AppData', 'Local', 'miniconda3', 'envs', '*', 'Lib', 'site-packages', 'imageio_ffmpeg', 'binaries', 'ffmpeg*.exe'))
         return hits[0] if hits else 'ffmpeg'
 
 

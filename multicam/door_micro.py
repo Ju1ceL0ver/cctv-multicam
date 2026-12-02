@@ -11,6 +11,7 @@ any other run.
 usage (venv_sam3, the card): door_micro.py CKPT NAME DAY [DAY ...] [--heads HEADS.pt] [--only N]
   -> data/micro_door/NAME/<stretch>/cam1/, data/door_v2/<day>_NAME.jsonl.gz, data/micro_door/NAME/progress.md"""
 import json
+import settings
 import os
 import shutil
 import subprocess
@@ -24,7 +25,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 TEACHER = ROOT / 'data' / 'sam31_door'
 MICRO = ROOT / 'data' / 'micro_door'
-RF = r'C:\Users\ArykovAA\cctv_ai\venv_rfdetr\Scripts\python.exe'
+RF = settings.PY_REID
 
 
 

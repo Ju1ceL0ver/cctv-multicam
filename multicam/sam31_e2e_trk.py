@@ -16,6 +16,7 @@ SAM 3.1 on 23.09 (sam31_lite_eval.py, the trunk and detector of DET_RUN, this tr
 usage (venv_sam3, the card): sam31_e2e_trk.py OUT DET_RUN [STOP HH:MM]  -> runs/OUT/{tracker.pt, progress.md, log.jsonl}
 RA_TRK_SMOKE=N: N steps, print, quit."""
 import json
+import settings
 import os
 import random
 import subprocess
@@ -168,7 +169,7 @@ def clip_loss(trk, x, inp):
 
 
 def check(run, det_run, tag):
-    py = ROOT.parent / 'venv_sam3' / 'Scripts' / 'python.exe'
+    py = Path(settings.PY_SEG)
     ev = run / 'evals'
     ev.mkdir(exist_ok=True)
     out = ev / ('%s.json' % tag)

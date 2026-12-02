@@ -1,7 +1,7 @@
 """A fast segmenter that sees time: YOLO26s-seg on 17 channels + a head of displacements (09.10.2026).
 
 The cameras never move, the hall never changes, the live door already runs a minute behind the camera -- so the
-network gets more than one frame (decided with the owner, AGENTS 64):
+network gets more than one frame (decided with the owner, docs/HISTORY.md, section 64):
 
   input 1280 x 736 (720 padded), 17 channels:
     RGB of the frame t                                          3

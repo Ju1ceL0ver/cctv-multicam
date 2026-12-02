@@ -4,6 +4,8 @@ For each missed and each false crossing: +-4 s of the stretch, every track's mas
 -> ../data/door_v2/err_live/<n>.mp4 + index.json (tag, role, t, kind, what: missed|false, people near the door).
 usage (from zone_lab, ZL_CACHE set): err_clips.py [train|test|all]"""
 import json, os, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import settings
 import numpy as np, cv2
 src = open('exp_queue.py').read().split('done = set()')[0]
 exec(src)
@@ -12,7 +14,7 @@ ROLE = sys.argv[1] if len(sys.argv) > 1 else 'train'
 TR = {'max_gap': 15, 'cont': .5}
 CFG = dict(Q.BASE4, SM=0., thr=.6, inh_overlap=.3, door_s=2., pair_s=3., rules_first=1)
 OUT = os.path.join('..', 'data', 'door_v2', 'err_live'); os.makedirs(OUT, exist_ok=True)
-FF = os.environ.get('RA_FFMPEG') or r'C:\Users\ArykovAA\AppData\Local\miniconda3\envs\cctv_base\Lib\site-packages\imageio_ffmpeg\binaries\ffmpeg-win-x86_64-v7.1.exe'
+FF = settings.FFMPEG
 FPS, W, H = 12.5, 960, 540
 index, n = [], 0
 for t in TAGS:

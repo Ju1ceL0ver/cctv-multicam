@@ -1,0 +1,23 @@
+# docker compose up -d        -- start (image from the release tag in CCTV_VERSION)
+# docker compose logs -f       -- what the keeper does
+# Settings and secrets: copy .env.example to .env and fill it in.
+services:
+  cctv:
+    image: ghcr.io/ju1cel0ver/cctv-multicam:${CCTV_VERSION:-latest}
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TZ: ${TZ:-Asia/Novosibirsk}
+    ports:
+      - "${CCTV_SITE_PORT:-5070}:5070"
+    gpus: all
+    shm_size: 2gb
+    volumes:
+      - ${CCTV_DATA_DIR:-./volumes/data}:/app/multicam/data
+      - ${CCTV_RECORDINGS_DIR:-./volumes/recordings}:/app/retail_analytics/runs
+      - ${CCTV_MODELS_DIR:-./volumes/models}:/models:ro
+      - ${CCTV_STATE_DIR:-./volumes/state}:/srv/cctv
+      - ./retail_analytics/configs:/app/retail_analytics/configs:ro

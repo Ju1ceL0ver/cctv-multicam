@@ -508,7 +508,7 @@ def undither(cs):
 
 def truth(day, physical=True):
     """The owner's answers as crossings on the film clock: kind in/out (direction known), 'any' (staff without a
-    direction on 17-18.09: a crossing, direction not said). physical: an answer Claude turned into 'none' by the
+    direction on 17-18.09: a crossing, direction not said). physical: an answer the review pass turned into 'none' by the
     dither rule counts as the owner first gave it -- somebody did cross the line."""
     import day_movie
     import door_review

@@ -7,6 +7,7 @@ An event asks for [t - BEFORE, t + AFTER]; once the tape has reached t + AFTER t
 bright and numbered, the others dim) and encoded to H.264 by ffmpeg at low priority
 -> data/live/clips_seg/<day>/<key>.mp4 (~0.5-1 MB)."""
 import collections, os, queue, subprocess, threading, time
+import settings
 from pathlib import Path
 
 import numpy as np
@@ -16,7 +17,7 @@ TAPE_S, BEFORE, AFTER = 30.0, 10.0, 8.0                # 15.10 owner: longer cli
 W, H = 1280, 720                                       # 21.10 owner: 640x360 was too blurry to label
 FPS = 12.5
 CROWD_S = 3.0                                          # people counted within +-3 s of the crossing
-FFMPEG = os.environ.get('RA_FFMPEG') or r'C:\Users\ArykovAA\AppData\Local\miniconda3\envs\cctv_base\Lib\site-packages\imageio_ffmpeg\binaries\ffmpeg-win-x86_64-v7.1.exe'
+FFMPEG = settings.FFMPEG
 
 
 class Tape(threading.Thread):
@@ -79,7 +80,7 @@ class Tape(threading.Thread):
                               '-r', str(FPS), '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26',
                               '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(tmp)],
                              stdin=subprocess.PIPE, stderr=subprocess.PIPE,
-                             creationflags=getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0) | 0x08000000)
+                             creationflags=(getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0) | 0x08000000) if os.name == 'nt' else 0)
         me = str(ev['w'])
         col = (60, 220, 60) if ev['kind'] == 'in' else (30, 150, 255)
         title = '%s  %s  #%s' % ('ВХОД' if ev['kind'] == 'in' else 'ВЫХОД', ev['clock'][11:], me)

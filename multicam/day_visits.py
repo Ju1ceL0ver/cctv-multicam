@@ -299,7 +299,7 @@ def decide(day, body, root=ROOT):
   current['links']=[r for r in current['links'] if (r['a'],r['b'])!=(a,b)]
   link={'a':a,'b':b,'decision':body['decision'],'evidence_a':evidence[a],'evidence_b':evidence[b]}
   # An answer given with someone else's proposal on screen is recorded as such.
-  if body.get('assisted') in ('claude',):link['assisted']=body['assisted']
+  if body.get('assisted') in ('draft', 'claude'):link['assisted']=body['assisted']
   current['links'].append(link)
   current['undo_revision']=current['revision']
   current['revision']+=1;atomic_json(path,current)

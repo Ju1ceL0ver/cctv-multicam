@@ -1,48 +1,53 @@
+# Code only. Video, frames, weights, recordings and secrets never go into git.
+.env
+*.env
+!.env.example
+*_key.txt
+_jupyter_token.txt
+
+# runtime data (on the machine: multicam/data, mounted as a volume in Docker)
 data/
-*.npz
+multicam/data/
+retail_analytics/runs/
+retail_analytics/data/
+retail_analytics/models/*
+!retail_analytics/models/.gitkeep
+
+# media and weights
 *.mp4
 *.avi
+*.mkv
 *.jpg
-!docs/media/*.jpg
-!graphify-out/**
 *.jpeg
 *.png
+!docs/media/*.jpg
+*.gif
 *.pt
+*.pth
 *.onnx
 *.engine
-.env
-*_key.txt
-__pycache__/
-*.pyc
-tools/.jctl_kernel
-.DS_Store
+*.npz
+*.npy
+*.pkl
+*.safetensors
+*.zip
+*.7z
 
-# graphify: keep the index, drop caches and interpreter pins
-graphify-out/cache/
-graphify-out/.graphify_python
-graphify-out/.graphify_root
-
-!graphify-out/graph.html
-!graphify-out/graph.json
-!graphify-out/GRAPH_REPORT.md
-!graphify-out/cost.json
-inout_lab/*.npz
-
-# Regenerable float32 cache for minibatch CNN training on the Mac
-inout_lab/cnn_frames_88x160.npy
-inout_lab/cnn_frames_88x160.json
-
-# Local amodal experiment data and model runs
-amodal_lab/data/
-amodal_lab/runs/
-amodal_lab/*.zip
-amodal_lab/*.log
-
-# zone_lab data (copies of machine data)
+# zone_lab working files (copies of machine data)
 multicam/zone_lab/*.json.gz
-multicam/zone_lab/*.npy
-multicam/zone_lab/*.pkl
 multicam/zone_lab/dsc_cache/
 multicam/zone_lab/rowcache/
 multicam/zone_lab/results.jsonl
 multicam/zone_lab/*.log
+
+# python / tools
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+*.log
+.DS_Store
+.ipynb_checkpoints/
+tools/.jctl_kernel

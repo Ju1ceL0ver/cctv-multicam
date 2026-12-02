@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.ipynb_checkpoints/
+
+# Weights and data are far too large for git; keep them out of the tree.
+models/*.pt
+models/*.engine
+models/*.onnx
+data/
+runs/
+spool/
+*.avi
+*.mp4
+*.mkv
+*.jpg
+*.jpeg
+*.png
+!docs/*.png

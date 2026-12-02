@@ -14,6 +14,7 @@ usage: paint.py prep [N]     -> data/paint/<id>.jpg, <id>_init.png, manifest.jso
        paint.py days DAY...  -> more hard frames of other days, appended
 page:  /paint, edits in data/paint/<id>_mask.png, state in data/paint/state.json"""
 import base64
+import settings
 import json
 import os
 import sys
@@ -90,7 +91,7 @@ def prep_days(days, per_day=25, hard=20, every=90, root=ROOT, log=print, batch=2
     import seg_compare
     from rawsource import segments as raw_segments
     from ultralytics import SAM, YOLO
-    teacher = YOLO(r'C:\Users\ArykovAA\cctv_ai\retail_analytics\models\yolo26x-seg.pt', task='segment')
+    teacher = YOLO(settings.model('yolo26x-seg.pt'), task='segment')
     sam = SAM(seg_compare.SAM_WEIGHTS)
     man_path = OUT / 'manifest.json'
     man = json.load(open(man_path)) if man_path.exists() else {'items': [], 'size': [W, H]}
@@ -182,7 +183,7 @@ def prep_crowd(days, limit=300, batch=None, root=ROOT, log=print, threads=8):
                 cands.append((int(meta.get('crowd', 0)), len(f['pids']), day, d, f['i'], meta['event']))
     cands.sort(key=lambda c: (-c[0], -c[1]))
     log('%d crowd events, drawing up to %d' % (len(cands), limit))
-    teacher = YOLO(r'C:\Users\ArykovAA\cctv_ai\retail_analytics\models\yolo26x-seg.pt', task='segment')
+    teacher = YOLO(settings.model('yolo26x-seg.pt'), task='segment')
     sam = SAM(seg_compare.SAM_WEIGHTS)
     next_id = max(int(it['id']) for it in man['items']) + 1
     t0, added = time.time(), 0

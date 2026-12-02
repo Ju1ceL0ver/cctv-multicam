@@ -12,6 +12,7 @@ association code runs unchanged.
 
 usage: detect_raw.py CLIP_ID DAY HH:MM:SS SECONDS [weights] [imgsz]"""
 import os, sys, time, json, numpy as np, cv2
+import settings
 from datetime import datetime
 from ultralytics import YOLO
 sys.path.insert(0, os.path.dirname(__file__))
@@ -53,7 +54,7 @@ def gray(fr):
 
 def main():
     clip, day, hms, seconds = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
-    weights = sys.argv[5] if len(sys.argv) > 5 else r'C:\Users\ArykovAA\cctv_ai\retail_analytics\models\yolo26x-seg.pt'
+    weights = sys.argv[5] if len(sys.argv) > 5 else settings.model('yolo26x-seg.pt')
     imgsz = int(sys.argv[6]) if len(sys.argv) > 6 else 1536
     stride = int(sys.argv[7]) if len(sys.argv) > 7 else int(os.environ.get('RA_STRIDE', '1'))
     tag = os.path.splitext(os.path.basename(weights))[0].split('_')[0]

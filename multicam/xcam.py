@@ -16,6 +16,7 @@ usage: xcam.py build [N] [DAY ...]   -> data/xcam/samples.json, data/xcam/img/*.
 Storage: data/xcam/labels.json {sample: {match, at}} (match: 1..n camera-2 person, 0 none, -1 unsure),
 every answer also in history.jsonl."""
 import hashlib
+import settings
 import json
 import random
 import re
@@ -222,7 +223,7 @@ class Teacher:
     def __init__(self):
         import seg_compare
         from ultralytics import SAM, YOLO
-        self.yolo = YOLO(r'C:\Users\ArykovAA\cctv_ai\retail_analytics\models\yolo26x-seg.pt', task='segment')
+        self.yolo = YOLO(settings.model('yolo26x-seg.pt'), task='segment')
         self.sam = SAM(seg_compare.SAM_WEIGHTS)
 
     def __call__(self, frame, cam):

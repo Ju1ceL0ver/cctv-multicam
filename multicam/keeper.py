@@ -13,20 +13,21 @@ import os, re, sys, glob, time, json, shutil, subprocess
 from datetime import datetime, timedelta
 
 ROOT = os.path.dirname(os.path.abspath(__file__)); os.chdir(ROOT); sys.path.insert(0, ROOT)
-from bg import spawn, running
+from bg import spawn, running, kill, pid_alive, winflags, detached
+import settings
 from rawsource import RAW
 from auto_label import windows
 from clip_registry import clip_key, clip_ready, load_failures, set_aside
 from storage import atomic_json, file_lock
 
-HOME = os.path.dirname(os.path.dirname(ROOT))   # the box's own home: as SYSTEM, expanduser points at system32
+HOME = settings.HOME   # the box's own home: as SYSTEM, expanduser points at system32
 PY = sys.executable
 CONDA = os.path.join(os.path.dirname(PY), 'python.exe')
 LOGS = os.path.join(ROOT, 'data', 'logs')
 LOG = os.path.join(LOGS, 'keeper.log')
 LOCK = os.path.join(LOGS, 'keeper.heartbeat')
 URLS = os.path.join(LOGS, 'urls.json')
-CLOUDFLARED = r'C:\Program Files (x86)\cloudflared\cloudflared.exe'
+CLOUDFLARED = settings.CLOUDFLARED
 
 NIGHT_START = os.environ.get('RA_NIGHT_START', '21:00')
 NIGHT_STOP = os.environ.get('RA_NIGHT_STOP', '09:45')
@@ -43,7 +44,7 @@ PLAN = os.path.join(ROOT, 'data', 'keeper_plan.json')
 # now comes from his own door labels, and the nights go to ReID and the live system.
 # 25.09: 'raw': false stops the raw recording of both cameras; the live counter keeps running.
 # 06.10: 'live': false -- the owner retired the live counter (retail_analytics run_live.py): it is not started and a
-# running one is stopped; the system that replaces it is built on SAM 3.1's design (AGENTS.md section 52).
+# running one is stopped; the system that replaces it is built on SAM 3.1's design (docs/HISTORY.md, section 52).
 PLAN_DEFAULT = {'teachers': True, 'student_seg': True, 'raw': True, 'live': True, 'door': False, 'door_hours': '10:00-21:00'}
 # 08.10: 'door': true -- the new live door (door_live.py: small SAM 3.1, the owner's inside/outside model and shop line,
 # the role by accumulation) runs on camera 1 in door_hours, restarted when it dies; it ends itself at closing time.
@@ -79,13 +80,6 @@ def ensure(name, pattern, start):
     return True
 
 
-def pid_alive(pid):
-    out = subprocess.run(['powershell', '-NoProfile', '-Command',
-                          'Get-Process -Id %d -ErrorAction SilentlyContinue | %%{ $_.Id }' % pid],
-                         capture_output=True, text=True).stdout
-    return str(pid) in out
-
-
 def ensure_recorders():
     """Both cameras, endlessly. The two processes share a script name and differ only by
     an environment variable, so each one's pid file is what says whether it is alive."""
@@ -102,7 +96,7 @@ def ensure_recorders():
         stopfile = os.path.join(HOME, '_raw_recorder_%s.stop' % cam)
         if os.path.exists(stopfile):
             os.remove(stopfile)
-        spawn('raw_%s' % cam, [os.path.join(HOME, '_raw_recorder.py')],
+        spawn('raw_%s' % cam, [settings.RAW_RECORDER],
               env={'RA_RAW_CAMERA': cam, 'RA_RAW_DAYS': '3650', 'RA_RAW_MANAGED': '1',
                    'RA_RAW_FREE_GB': str(FREE_FLOOR_GB)}, cwd=HOME)
         log('recorder %s was not running, started it' % cam)
@@ -132,7 +126,7 @@ def stop_live():
         pid, _, cmd = l.partition('|')
         if 'retail_analytics' not in cmd or 'run_live.py' not in cmd:
             continue
-        os.system('taskkill /PID %d /F /T > nul 2>&1' % int(pid.strip()))
+        kill(pid.strip())
         log('plan: live counter switched off, stopped run_live.py (pid %s)' % pid.strip())
 
 
@@ -162,13 +156,13 @@ def start_door():
 
 def start_door_seg():
     """14.10 owner: the live door on the new system (door_live_seg.py: doorseg_c + the owner's zones), not SAM"""
-    py = os.path.join(HOME, 'cctv_ai', 'venv_sam3', 'Scripts', 'python.exe')
+    py = settings.PY_SEG
     env = {k: v for k, v in os.environ.items() if not k.startswith('RA_')}
     env.update(PYTHONIOENCODING='utf-8', RA_ROLE_DEVICE='cpu', RA_ROLE_THREADS='3')
     until = plan().get('door_hours', '10:00-21:00').split('-')[1]
     out = open(os.path.join(ROOT, 'data', 'live', 'door_live_seg.out'), 'a', encoding='utf-8')
     p = subprocess.Popen([py, '-X', 'faulthandler', os.path.join(ROOT, 'door_live_seg.py'), '--until', until], cwd=ROOT, env=env,
-                         stdout=out, stderr=subprocess.STDOUT, creationflags=0x00000008 | 0x00000200)
+                         stdout=out, stderr=subprocess.STDOUT, **({'creationflags': 0x00000008 | 0x00000200} if settings.WINDOWS else {'start_new_session': True}))
     with open(os.path.join(ROOT, 'data', 'live', 'door_live_seg.pid'), 'w') as f:
         f.write(str(p.pid))
 
@@ -179,14 +173,14 @@ IDENTITY_HOURS = ('09:50', '21:40')     # 20.10 owner: the visit ID of every doo
 def start_identity():
     """20.10: door_event_feats.py -- features of each event's views, entry/exit -> one visit ID once a minute
     (data/live/records/identity_<day>.json). Processor, 3 threads, below normal; the CRM is not touched."""
-    py = os.path.join(HOME, 'cctv_ai', 'venv_rfdetr', 'Scripts', 'python.exe')
+    py = settings.PY_REID
     env = {k: v for k, v in os.environ.items() if not k.startswith('RA_')}
     env.update(PYTHONIOENCODING='utf-8', RA_ID_THREADS='3')
     day = datetime.now().strftime('%Y%m%d')
     os.makedirs(os.path.join(ROOT, 'data', 'door_identity'), exist_ok=True)
     out = open(os.path.join(ROOT, 'data', 'door_identity', 'event_feats_%s.log' % day), 'a', encoding='utf-8')
     subprocess.Popen([py, os.path.join(ROOT, 'door_event_feats.py'), day, '--loop', IDENTITY_HOURS[1]], cwd=ROOT, env=env,
-                     stdout=out, stderr=subprocess.STDOUT, creationflags=0x00000008 | 0x00000200 | 0x00004000)
+                     stdout=out, stderr=subprocess.STDOUT, **detached())
 
 
 def raw_hours(now):
@@ -205,14 +199,16 @@ def door_hours(now):
 
 
 def start_live():
-    spawn('run_live', [os.path.join(HOME, 'cctv_ai', 'retail_analytics', 'scripts', 'run_live.py'),
+    spawn('run_live', [os.path.join(settings.RETAIL, 'scripts', 'run_live.py'),
                        '--crm', '--hours', '10-21'],
-          cwd=os.path.join(HOME, 'cctv_ai', 'retail_analytics'))
+          cwd=settings.RETAIL)
 
 
 def ensure_jupyter():
     """The way this box is reached from outside. Nothing else starts it, so after a
-    reboot it has to come back on its own -- together with its tunnel."""
+    reboot it has to come back on its own -- together with its tunnel. Windows only (CCTV_JUPYTER=0 switches it off)."""
+    if not settings.WINDOWS or not settings.flag('CCTV_JUPYTER'):
+        return
     if running('jupyter-lab') or running('jupyter.exe'):
         return
     tf = os.path.join(HOME, '_jupyter_token.txt')
@@ -239,10 +235,15 @@ def start_labeler():
 
 def tunnel_up(port, name):
     """A quick-tunnel address changes every restart, so whatever it is now is written
-    down where the review site can show it -- that is how the owner gets the new link."""
-    out = subprocess.run(['powershell', '-NoProfile', '-Command',
-                          "Get-CimInstance Win32_Process -Filter \"name='cloudflared.exe'\" | "
-                          "%{ $_.CommandLine }"], capture_output=True, text=True).stdout
+    down where the review site can show it -- that is how the owner gets the new link. CCTV_TUNNELS=0: no tunnels."""
+    if not settings.flag('CCTV_TUNNELS') or not CLOUDFLARED:
+        return False
+    if settings.WINDOWS:
+        out = subprocess.run(['powershell', '-NoProfile', '-Command',
+                              "Get-CimInstance Win32_Process -Filter \"name='cloudflared.exe'\" | "
+                              "%{ $_.CommandLine }"], capture_output=True, text=True).stdout
+    else:
+        out = '\n'.join(running('tunnel', names=('cloudflared',)))
     if (':%d' % port) in out:
         return False
     logf = os.path.join(LOGS, 'cf_%s.log' % name)
@@ -398,7 +399,7 @@ def clear_stale(tag):
     except Exception:
         pid = 0
     if pid and pid_alive(pid):
-        os.system('taskkill /PID %d /F /T > nul 2>&1' % pid)
+        kill(pid)
         log('pass%s stopped reporting, killed it (pid %d) before starting a new one' % (tag, pid))
     os.remove(hb)
 
@@ -442,7 +443,7 @@ def stop_teachers():
             pid = int(l.split('|')[0].strip())
             if pat == 'detect_raw.py' and authorized_visit_worker(pid):
                 continue
-            os.system('taskkill /PID %d /F /T > nul 2>&1' % pid)
+            kill(pid)
             stopped.append(pat)
     if stopped:
         log('shop hours: teachers stopped, the card is the counter\'s')
@@ -516,7 +517,7 @@ def main():
                     not os.path.exists(os.path.join(ROOT, 'data', 'door_identity', today, 'compare.json')):
                 try:
                     subprocess.run([sys.executable.replace('pythonw.exe', 'python.exe'), os.path.join(ROOT, 'door_count_compare.py'),
-                                    today], cwd=ROOT, timeout=120, capture_output=True, creationflags=0x08000000)
+                                    today], cwd=ROOT, timeout=120, capture_output=True, creationflags=winflags(0x08000000))
                     log('door count compared for %s' % today)
                 except Exception as exc:
                     log('door count compare failed: %s' % str(exc)[:200])
@@ -526,7 +527,7 @@ def main():
                 ensure('CRM sender', 'door_crm.py', door_live_ctl.crm)
             else:
                 for l in running('door_crm.py'):
-                    os.system('taskkill /PID %s /F > nul 2>&1' % l.split('|')[0].strip())
+                    kill(l.split('|')[0].strip(), tree=False)
                     log('plan: CRM sender switched off, stopped')
             # 08.10: after closing, the night teacher over the day's clips (door_night.py), once per day
             end = p.get('door_hours', '10:00-21:00').split('-')[1]
@@ -557,7 +558,7 @@ def main():
                 stop_teachers()
             if not p['student_seg']:
                 for l in running('train_student_seg.py'):
-                    os.system('taskkill /PID %s /F /T > nul 2>&1' % l.split('|')[0].strip())
+                    kill(l.split('|')[0].strip())
                     log('plan: student training switched off, stopped')
             if training_hours(now):
                 stop_teachers()
@@ -584,7 +585,7 @@ def main():
             else:
                 stop_teachers()
                 for l in running('train_student_seg.py'):
-                    os.system('taskkill /PID %s /F /T > nul 2>&1' % l.split('|')[0].strip())
+                    kill(l.split('|')[0].strip())
                     log('shop hours: student training stopped')
 
             if time.time() - last_disk > 1800:

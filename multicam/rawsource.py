@@ -3,9 +3,10 @@
 Segment N of a recording starts at its HHMMSS prefix + N * 900 s; each holds exactly
 22500 frames at 25 fps (verified), so a frame's server time is segment start + index/25."""
 import os, re, glob, cv2
+import settings
 from datetime import datetime, timedelta
 
-RAW = r'C:\Users\ArykovAA\cctv_ai\retail_analytics\runs\raw'
+RAW = settings.RAW
 FPS = 25.0
 SEG = 900
 

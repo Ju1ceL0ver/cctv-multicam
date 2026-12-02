@@ -1,0 +1,26 @@
+name: tests
+
+on:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches: [dev]
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install (CPU torch)
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libgl1
+          pip install torch==2.13.0 torchvision==0.28.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-dev.txt
+      - name: Compile
+        run: python -m compileall -q multicam jobs retail_analytics tools
+      - name: Tests
+        run: python -m pytest -q tests

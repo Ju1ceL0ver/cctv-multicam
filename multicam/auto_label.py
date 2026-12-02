@@ -13,6 +13,7 @@ and halts at a deadline so the GPU is free when the shop opens.
 
 usage: auto_label.py DAY [window_minutes] [deadline HH:MM]"""
 import os, sys, json, subprocess, time, tempfile
+import settings
 from collections import Counter
 from datetime import datetime, timedelta
 ROOT = os.path.dirname(os.path.abspath(__file__)); os.chdir(ROOT); sys.path.insert(0, ROOT)
@@ -21,12 +22,12 @@ from clip_registry import (clip_key, clip_ready, load_failures, record_failure, 
                            set_aside, MAX_FAILURES)
 
 PY = sys.executable
-MODELS = r'C:\Users\ArykovAA\cctv_ai\retail_analytics\models'
+MODELS = settings.MODELS
 IMGSZ = int(os.environ.get('RA_IMGSZ', '1536'))
 WEIGHTS = os.path.join(MODELS, 'yolo26x-seg.pt')   # a TensorRT build of it measured slower, not faster
 STRIDE = int(os.environ.get('RA_STRIDE', '3'))
 MARGIN = int(os.environ.get('RA_MARGIN', '45'))    # a 10-minute window takes about this long; do not start one to throw it away     # 8.3 fps: measured as good as 25 fps for identity, three times cheaper
-LIVE = r'C:\Users\ArykovAA\cctv_ai\retail_analytics\runs\live\entrance_events.jsonl'
+LIVE = os.path.join(settings.RETAIL, 'runs', 'live', 'entrance_events.jsonl')
 
 
 HEARTBEAT = os.path.join(ROOT, 'data', 'logs', 'autolabel%s.heartbeat' % os.environ.get('RA_WORKER', ''))

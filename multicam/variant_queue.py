@@ -17,6 +17,7 @@ min_steps, max_steps, abort_at [step, f1] (stopped at that step when its best F1
 
 usage: variant_queue.py            (bg.spawn('variantq', ['variant_queue.py']))"""
 import json
+import settings
 import os
 import statistics
 import subprocess
@@ -28,7 +29,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 Q = ROOT / 'data' / 'v2_queue'
 RUNS = ROOT / 'runs'
-RF = r'C:\Users\ArykovAA\cctv_ai\venv_rfdetr\Scripts\python.exe'
+RF = settings.PY_REID
 WINDOW, DELTA = 6, 0.005
 COMMON = ['--heldout', '20260923_21601', '20260923_25201', '20260923_01801', '--test', 'v2b', '--track-every', '3',
           '--track-ticks', '500', '--owner-exam-every', '6', '--keep-every', '5', '--epoch-steps', '300', '--workers', '3',

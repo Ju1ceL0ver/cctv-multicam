@@ -1,0 +1,14 @@
+# Pinned to what the RTX 3060 box already runs; torch comes from the CUDA index.
+# torch==2.13.0+cu130  --index-url https://download.pytorch.org/whl/cu130
+torch>=2.4
+torchvision>=0.19
+ultralytics>=8.3
+boxmot>=13.0
+opencv-python>=4.10
+numpy>=1.26
+Pillow>=10.0
+PyYAML>=6.0
+tqdm>=4.66
+scikit-learn>=1.4
+Flask>=3.0
+requests>=2.31

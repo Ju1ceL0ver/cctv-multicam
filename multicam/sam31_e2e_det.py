@@ -15,6 +15,7 @@ on 23.09 (sam31_lite_eval.py with the trunk and heads saved here).
 
 usage (venv_sam3, the card): sam31_e2e_det.py OUT STUDENT_CKPT [STOP HH:MM]  -> runs/OUT/{last.pt, heads.pt, progress.md}"""
 import dataclasses
+import settings
 import json
 import os
 import random
@@ -276,7 +277,7 @@ def save(run, student, det, step, arch_src, cap=None):
 
 
 def check(run, tag):
-    py = ROOT.parent / 'venv_sam3' / 'Scripts' / 'python.exe'
+    py = Path(settings.PY_SEG)
     ev = run / 'evals'
     ev.mkdir(exist_ok=True)
     out = ev / ('%s.json' % tag)

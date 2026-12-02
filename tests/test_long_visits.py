@@ -380,7 +380,7 @@ def test_who_the_visit_is_and_who_proposed_it_are_checked(day, change, message):
 
 def _propose(root, visits=None, links=None):
     atomic_json(root / 'data/day_review_suggestions' / (DAY + '.json'),
-                {'source': 'claude', 'visits': visits or {}, 'links': links or {}})
+                {'source': 'draft', 'visits': visits or {}, 'links': links or {}})
 
 
 def test_a_proposal_is_shown_on_exactly_the_visit_and_boundary_it_was_made_about(edges):
@@ -394,7 +394,7 @@ def test_a_proposal_is_shown_on_exactly_the_visit_and_boundary_it_was_made_about
                  'decision': 'same', 'evidence_a': candidate['evidence_a'],
                  'evidence_b': candidate['evidence_b'], 'confidence': 'medium'}})
     shown = _visit(queue(DAY, root=edges), 'c_main:P1')
-    assert shown['suggestion']['purity'] == 'clean' and shown['suggestion']['by'] == 'claude'
+    assert shown['suggestion']['purity'] == 'clean' and shown['suggestion']['by'] == 'draft'
     assert shown['after']['ask'][0]['suggested']['decision'] == 'same'
     assert queue(DAY, root=edges)['counts']['suggested'] == 1
 
@@ -416,12 +416,12 @@ def test_an_answer_given_with_a_proposal_on_screen_says_so(edges):
     visit = _visit(fresh, 'c_main:P1')
     candidate = visit['after']['ask'][0]
     linked = answer(DAY, {'action': 'link', 'decision': 'different', 'revision': fresh['revision'],
-                          'a': candidate['a'], 'b': candidate['b'], 'assisted': 'claude',
+                          'a': candidate['a'], 'b': candidate['b'], 'assisted': 'draft',
                           'evidence_a': candidate['evidence_a'], 'evidence_b': candidate['evidence_b']},
                     root=edges)
     judged = judge(DAY, {'revision': linked['revision'], 'nodes': visit['nodes'],
                          'evidence': visit['evidence'], 'purity': 'clean', 'wholeness': 'whole',
-                         'assisted': 'claude'}, root=edges)
+                         'assisted': 'draft'}, root=edges)
     stored = read_json(edges / 'data/day_review' / (DAY + '.json'))
-    assert stored['links'][0]['assisted'] == 'claude' and stored['visits'][0]['assisted'] == 'claude'
-    assert _visit(judged, 'c_main:P1')['judgement']['assisted'] == 'claude'
+    assert stored['links'][0]['assisted'] == 'draft' and stored['visits'][0]['assisted'] == 'draft'
+    assert _visit(judged, 'c_main:P1')['judgement']['assisted'] == 'draft'

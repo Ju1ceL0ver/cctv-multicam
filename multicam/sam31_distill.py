@@ -12,6 +12,7 @@ frozen convs applied to the student's map), each standardised per channel, MSE +
 usage (venv_sam3, the card): sam31_distill.py OUT [STOP HH:MM] [--init CKPT] [--student NAME]
   -> runs/OUT/{last.pt, status.json, log.jsonl}"""
 import json
+import settings
 import math
 import os
 import random
@@ -254,7 +255,7 @@ def pipeline_check(run, step, ema_state, arch):
     torch.cuda.empty_cache()
     out = ev / ('step_%06d.json' % step)
     t0 = time.time()
-    py = ROOT.parent / 'venv_sam3' / 'Scripts' / 'python.exe'
+    py = Path(settings.PY_SEG)
     r = subprocess.run([str(py if py.exists() else sys.executable), str(ROOT / 'sam31_lite_eval.py'), str(ck), '2', '96', '--cache', str(ev / 'teacher_cache'),
                         '--out', str(out), '--preview', str(ev / ('step_%06d.jpg' % step)), '--film', 'none'],
                        capture_output=True, text=True, cwd=str(ROOT))

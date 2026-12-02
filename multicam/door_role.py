@@ -9,6 +9,7 @@ model live in one long-lived process (venv_rfdetr), loaded once.
 
 usage: door_role.py serve   (venv_rfdetr; the live loop starts it itself)"""
 import json
+import settings
 import os
 import subprocess
 import sys
@@ -20,7 +21,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-RF = r'C:\Users\ArykovAA\cctv_ai\venv_rfdetr\Scripts\python.exe'
+RF = settings.PY_REID
 KEEP = 8                       # views per person for the mean
 MIN_AREA = 6000                # mask pixels on the 2176 x 1224 frame: smaller views say little about clothes
 ISOLATED_IOU = 0.05            # another person's box overlapping more than this: the view is shared

@@ -2,6 +2,7 @@
 
 usage: embed_clip.py CLIP model1.pt [model2.pt ...]  -> data/raw_clips/CLIP/emb_<model>.npz (cam1, cam2 aligned with dets)"""
 import sys, os, time, json, numpy as np, torch
+import settings
 from datetime import datetime
 ROOT = os.path.dirname(os.path.abspath(__file__)); os.chdir(ROOT); sys.path.insert(0, ROOT)
 from boxmot.reid.core.reid import ReID
@@ -9,7 +10,7 @@ from clipdata import load
 from rawsource import Stream, FPS
 
 WDIR = os.path.join(ROOT, 'data', 'weights'); os.makedirs(WDIR, exist_ok=True)
-LOCAL = {'osnet_x0_25_msmt17.pt': r'C:\Users\ArykovAA\cctv_ai\retail_analytics\models\osnet_x0_25_msmt17.pt'}
+LOCAL = {'osnet_x0_25_msmt17.pt': settings.model('osnet_x0_25_msmt17.pt')}
 
 
 def load_polys(clip, tag='yolo26x-seg'):
