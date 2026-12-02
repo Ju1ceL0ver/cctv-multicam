@@ -8,7 +8,17 @@ from door_seg_track import Tracker, Config
 from sklearn.neighbors import KNeighborsRegressor
 
 H4, W4 = 184, 320
-ZF = R.load('zone_feats.json.gz')
+def _zone_feats():
+    """the owner's labelled zone rows the side classifier learns from at start (846 KB): next to this file on the shop
+    machine, data/door_v2/ elsewhere (the models pack puts it there)"""
+    here = Path(__file__).resolve().parent
+    for p in (os.environ.get('CCTV_ZONE_FEATS'), here / 'zone_feats.json.gz', here.parent / 'data' / 'door_v2' / 'zone_feats.json.gz'):
+        if p and Path(p).exists():
+            return str(p)
+    raise FileNotFoundError('zone_feats.json.gz: not next to zone_lab/lab2.py nor in data/door_v2/ (the models pack)')
+
+
+ZF = R.load(_zone_feats())
 ZONES = ZF['zones']; NAMES = ['band', 'shop', 'door', 'gallery']
 ZM = {}; POLY = {}
 for n, z in zip(NAMES, ZONES):

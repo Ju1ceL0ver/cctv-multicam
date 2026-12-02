@@ -3,7 +3,8 @@
   python tools/models_pack.py [OUT.zip]        (on a machine where the system runs; default <home>/cctv-models-<version>.zip)
 
 Inside the zip (unpack it into the folder that holds docker compose's volumes/, or see docs/SETUP.md for Windows):
-  data/...      -> volumes/data/      the door model (doorseg_c), the role model, the owner's door zones, the empty hall
+  data/...      -> volumes/data/      the door model (doorseg_c), the role model, the owner's door zones and labelled
+                                      zone rows, the empty hall
   models/...    -> volumes/models/    yolo26s-seg.pt (the door network's base), yolo26x-seg.pt, ext/ (ReID code + weights)
   MANIFEST.json                       size and sha256 of every file"""
 import hashlib
@@ -27,10 +28,19 @@ def backgrounds():
     return fs[:: max(1, len(fs) // 9)]
 
 
+def zone_feats():
+    """the owner's labelled zone rows the door's side classifier learns from at start"""
+    for p in (DATA / 'door_v2' / 'zone_feats.json.gz', Path(settings.ROOT) / 'zone_lab' / 'zone_feats.json.gz'):
+        if p.exists():
+            return p
+    return DATA / 'door_v2' / 'zone_feats.json.gz'
+
+
 def files():
     out = [(DOOR_MODEL, 'data/' + DOOR_MODEL.relative_to(DATA).as_posix()),
            (DATA / 'staff' / 'current_role.pkl', 'data/staff/current_role.pkl'),
-           (DATA / 'door_v2' / 'door_lines_owner.json', 'data/door_v2/door_lines_owner.json')]
+           (DATA / 'door_v2' / 'door_lines_owner.json', 'data/door_v2/door_lines_owner.json'),
+           (zone_feats(), 'data/door_v2/zone_feats.json.gz')]
     out += [(f, 'data/seg_datasets/backgrounds/' + f.name) for f in backgrounds()]
     for name in ('yolo26s-seg.pt', 'yolo26x-seg.pt'):
         for p in (Path(settings.MODELS) / name, Path(settings.ROOT) / name):

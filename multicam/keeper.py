@@ -219,16 +219,6 @@ def tunnel_up(port, name):
     return True
 
 
-GIT_PORT = int(os.environ.get('CCTV_GIT_PORT') or 3000)     # the local git server (Gitea), when installed
-
-
-def listening(port):
-    import socket
-    with socket.socket() as s:
-        s.settimeout(1)
-        return s.connect_ex(('127.0.0.1', port)) == 0
-
-
 def answers(url, port):
     """An address is only worth writing down if it actually reaches this box."""
     import urllib.request, urllib.error
@@ -244,7 +234,7 @@ def answers(url, port):
 def read_urls():
     found = {}
     for name, port, extra in (('labeler', settings.SITE_PORT, ('cf_label.log', '_cf_pairs.log', '_cf_annotate.log')),
-                              ('jupyter', 8888, ('cf_jupyter.log',)), ('git', GIT_PORT, ())):
+                              ('jupyter', 8888, ('cf_jupyter.log',))):
         cands, seen = [], set()
         for c in [os.path.join(LOGS, 'cf_%s.log' % name)] + [os.path.join(base, e) for base in (LOGS, HOME) for e in extra]:
             if not os.path.exists(c):
@@ -278,8 +268,6 @@ def notify_urls(urls):
         return
     text = 'Новые адреса машины магазина (%s):\nсайт: %s/visitpairs\njupyter: %s' % (
         datetime.now().strftime('%d.%m %H:%M'), urls.get('labeler', '?'), urls.get('jupyter', '?'))
-    if urls.get('git'):
-        text += '\ngit: %s' % urls['git']
     try:
         req = urllib.request.Request('https://ntfy.sh/' + topic, data=text.encode('utf-8'),
                                      headers={'Title': 'cctv: tunnels'})
@@ -369,8 +357,6 @@ def main():
             ensure_jupyter()
             tunnel_up(settings.SITE_PORT, 'labeler')
             tunnel_up(8888, 'jupyter')
-            if listening(GIT_PORT):
-                tunnel_up(GIT_PORT, 'git')
             read_urls()
             if time.time() - last_disk > 1800:
                 prune_raw(); last_disk = time.time()
