@@ -5,6 +5,7 @@ on:
     branches: [main, dev]
   push:
     branches: [dev]
+  workflow_dispatch:
 
 jobs:
   tests:
@@ -24,3 +25,15 @@ jobs:
         run: python -m compileall -q multicam jobs retail_analytics tools
       - name: Tests
         run: python -m pytest -q tests
+
+  image:
+    # the Docker image builds and every live service imports inside it (CPU torch here; the release builds CUDA)
+    if: github.event_name == 'workflow_dispatch' || github.base_ref == 'main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -f docker/Dockerfile --build-arg TORCH_INDEX=https://download.pytorch.org/whl/cpu -t cctv-multicam:ci .
+      - name: Imports inside the image
+        run: |
+          docker run --rm cctv-multicam:ci python -c "import settings, keeper, door_crm, label_pieces, door_live_seg, door_role, door_event_feats, door_presence, customer_recording; print(settings.HOME, settings.RETAIL, settings.FFMPEG)"

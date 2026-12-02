@@ -39,6 +39,10 @@ multicam/zone_lab/dsc_cache/
 multicam/zone_lab/rowcache/
 multicam/zone_lab/results.jsonl
 multicam/zone_lab/*.log
+multicam/zone_lab/answers.json
+multicam/zone_lab/items.json
+multicam/inout_lab/labels_2class.json
+multicam/runs
 
 # python / tools
 __pycache__/
