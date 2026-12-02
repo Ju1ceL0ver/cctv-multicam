@@ -91,7 +91,7 @@ def ensure_recorders():
             pid = 0
         # 21.10: the pid alone is not enough -- after a stop Windows gave 25152 to rudesktop.exe and cam1 was never
         # started again (19-20.10). The pid must belong to a running _raw_recorder.py.
-        if pid and any(l.split('|')[0].strip() == str(pid) for l in running('_raw_recorder.py')):
+        if pid and any(l.split('|')[0].strip() == str(pid) for l in running(os.path.basename(settings.RAW_RECORDER))):
             continue
         stopfile = os.path.join(HOME, '_raw_recorder_%s.stop' % cam)
         if os.path.exists(stopfile):
@@ -112,7 +112,7 @@ def stop_recorders():
             pid = int(open(pf).read().strip())
         except Exception:
             continue
-        if not any(l.split('|')[0].strip() == str(pid) for l in running('_raw_recorder.py')):
+        if not any(l.split('|')[0].strip() == str(pid) for l in running(os.path.basename(settings.RAW_RECORDER))):
             continue
         stopfile = os.path.join(HOME, '_raw_recorder_%s.stop' % cam)
         if not os.path.exists(stopfile):
