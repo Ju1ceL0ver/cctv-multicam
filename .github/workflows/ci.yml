@@ -50,5 +50,5 @@ jobs:
           done
           docker logs smoke | tail -30; tail -20 smoke/data/logs/keeper.log || true
           test "$ok" = 1
-          docker exec smoke python -c "import time; print(time.strftime('%Z %z'))" | grep -q '+07'
+          docker exec smoke python -c "import settings, time; print(time.strftime('%z'))" | grep -q '+07'
           docker stop smoke
