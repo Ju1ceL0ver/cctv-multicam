@@ -3,7 +3,7 @@
 Every event of data/live/events_cam1.jsonl after `since` becomes one card: tt NSK-01, camera cam-1, event detect (in) /
 left (out), role employee (staff) / guest (customer), time of the crossing, probability of the role, photo (the frame,
 person boxed) and crop (door_live.snapshot). The transport is the old counter's own sink
-(retail_analytics/sinks/crm_sink.py: Bearer RA_CRM_TOKEN from retail_analytics/.env, retries, the outbox audit trail),
+(retail_analytics/sinks/crm_sink.py: Bearer RA_CRM_TOKEN from config/cctv.env, retries, the outbox audit trail),
 called here one card at a time.
 
 The role comes from the role model a few seconds after the event (records/roles_<day>.jsonl); a card waits for it up
@@ -21,6 +21,7 @@ re-entry, an exit before a return) -> not sent ('visit_skip'), decided only once
 ID_WAIT (the IDs down, after 21:40) -> sent as before. "raw" (or no file) -> every event, as before: the rollback.
 
 usage: door_crm.py [--dry] [--since UNIX_TIME]      (the keeper runs it when keeper_plan.json has "crm": true)
+       door_crm.py --check     where the cards go and with what: address, codes, token, mode; the CRM answers? Sends nothing.
 -> data/live/crm/state.json, data/live/crm/crm_outbox/ (what the CRM was given), data/live/crm/door_crm.log"""
 import json
 import os
@@ -217,7 +218,46 @@ def main(dry=False, since=None, once=False):
         time.sleep(POLL)
 
 
+def check():
+    """04.12: what the sender would do, without sending: the settings as they are read, the CRM's answer, the last cards."""
+    s, crm = sink(dry=True)
+    tok = crm.token or ''
+    plan = {}
+    try:
+        plan = json.load(open(ROOT / 'data' / 'keeper_plan.json', encoding='utf-8'))
+    except (OSError, ValueError):
+        pass
+    on = plan['crm'] if 'crm' in plan else settings.flag('CCTV_CRM')
+    src = 'data/live/crm/count_mode.txt' if (OUT / 'count_mode.txt').exists() else 'CCTV_CRM_COUNT'
+    print('settings file  :', settings.CONFIG_FILE or 'none (defaults)')
+    print('sending        :', 'ON' if on else 'OFF', '(data/keeper_plan.json)' if 'crm' in plan else '(CCTV_CRM)')
+    print('address        :', s.url)
+    print('point / camera :', crm.tt, '/', crm.camera_code)
+    print('token          :', ('set, %d chars, ...%s' % (len(tok), tok[-4:])) if tok else 'NOT SET (RA_CRM_TOKEN)')
+    print('count          :', count_mode(), '(%s)' % src)
+    try:
+        import requests
+        r = requests.get(crm.base_url, timeout=10, verify=crm.verify_tls)
+        print('CRM answers    : HTTP %d' % r.status_code)
+    except Exception as exc:
+        print('CRM answers    : NO -- %s' % str(exc)[:150])
+    try:
+        cards = json.load(open(OUT / 'state.json', encoding='utf-8'))['cards'].values()
+        by = {}
+        for c in cards:
+            by[c['status']] = by.get(c['status'], 0) + 1
+        print('cards so far   :', ', '.join('%s %d' % kv for kv in sorted(by.items())) or 'none')
+        bad = [c for c in cards if c['status'] in ('retry', 'rejected')]
+        if bad:
+            print('last problem   :', bad[-1].get('clock'), bad[-1]['status'], bad[-1].get('error', '')[:150])
+    except (OSError, ValueError, KeyError):
+        print('cards so far   : none (no data/live/crm/state.json yet)')
+    return 0 if tok and on else 1
+
+
 if __name__ == '__main__':
     a = sys.argv[1:]
+    if '--check' in a:
+        sys.exit(check())
     since = float(a[a.index('--since') + 1]) if '--since' in a else None
     main(dry='--dry' in a, since=since, once='--once' in a)

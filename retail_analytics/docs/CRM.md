@@ -1,5 +1,10 @@
 # Sending events to the Refloor CRM
 
+> **Current system (v1.0+):** cards are sent by `multicam/door_crm.py`; every setting (address, token, point and camera
+> codes, on/off, count mode) is in `config/cctv.env` — see `docs/OPERATIONS.md`, section «CRM». Check the setup without
+> sending: `python multicam/door_crm.py --check`. This file is kept for the **card format** (fields, files, outbox);
+> the parts about `.env`, `configs/default.yaml` and `run_live.py` describe the old counter.
+
 Every time somebody crosses the door line, the pipeline can create a **camera
 card** in the CRM: role, time, probability, plus the full frame and the person
 crop as images.
