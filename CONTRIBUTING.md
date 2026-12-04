@@ -3,7 +3,8 @@
 ## Где код
 
 - Основной сервер — Gitea на машине магазина: `http://100.98.109.32:3000/owner/cctv-multicam` (через Tailscale).
-- GitHub (`Ju1ceL0ver/cctv-multicam`) нужен только для сборки Docker-образа: туда отправляются `main` и теги выпусков.
+- GitHub (`Ju1ceL0ver/cctv-multicam`, открытый) — для других машин: оттуда клонируют код, там собирается Docker-образ и
+  лежит пакет моделей. Туда отправляются `main` и теги выпусков.
 
 ```bash
 git clone http://100.98.109.32:3000/owner/cctv-multicam.git
@@ -48,8 +49,10 @@ research: опыты и обучение; готовое переносится 
    git push origin vX.Y.Z
    git push github main vX.Y.Z      # GitHub Actions соберёт образ ghcr.io/ju1cel0ver/cctv-multicam:X.Y.Z
    ```
-4. Выпуск в Gitea (Releases → новый, тег vX.Y.Z): текст из `CHANGELOG.md` и, если модели менялись, пакет моделей
-   (`python tools/models_pack.py`).
+4. Выпуск на GitHub создаётся сам (текст из `CHANGELOG.md`). Пакет моделей (`python tools/models_pack.py`) — приложить к нему:
+   `gh release upload vX.Y.Z cctv-models-X.Y.Z.zip` (предел GitHub — 2 ГиБ на файл), и тот же файл — к выпуску в Gitea.
+   Первый выпуск: открыть образ на ghcr.io (Packages → cctv-multicam → Change visibility → Public), иначе другие машины
+   не скачают его без входа.
 5. На машине магазина: `git fetch --tags && git checkout vX.Y.Z` и перезапуск смотрителя (`docs/OPERATIONS.md`).
 
 ## Что не кладём в git

@@ -12,9 +12,9 @@
 ## Быстрый старт (Docker)
 
 ```bash
-git clone http://100.98.109.32:3000/owner/cctv-multicam.git && cd cctv-multicam && git checkout v1.0.0
+git clone https://github.com/Ju1ceL0ver/cctv-multicam.git && cd cctv-multicam && git checkout v1.0.0
 mkdir -p volumes && unzip cctv-models-1.0.0.zip -d volumes        # пакет моделей из вложений выпуска
-cp config/cctv.env.example config/cctv.env                         # заполнить: пароль камеры, токен CRM
+cp config/cctv.env.example config/cctv.env                         # заполнить ДО запуска: пароль камеры, токен CRM
 docker compose up -d
 ```
 

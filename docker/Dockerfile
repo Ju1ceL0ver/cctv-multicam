@@ -38,8 +38,9 @@ ENV CCTV_HOME=/srv/cctv \
     CCTV_JUPYTER=0 \
     CCTV_TUNNELS=0 \
     CCTV_SITE_HOST=0.0.0.0 \
-    RA_FFMPEG=/usr/bin/ffmpeg \
-    TZ=Asia/Novosibirsk
+    RA_FFMPEG=/usr/bin/ffmpeg
+# No TZ here: an ENV would win over config/cctv.env (the file never overrides the environment); the time zone is TZ=
+# in the settings file. CCTV_TUNNELS/CCTV_JUPYTER stay off in Docker on purpose: no cloudflared or Jupyter in the image.
 
 RUN mkdir -p /srv/cctv /models /app/multicam/data/logs /data/retail/runs
 WORKDIR /app/multicam

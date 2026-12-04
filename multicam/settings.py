@@ -1,7 +1,7 @@
 """Where things live on this machine. Every path the system needs comes from here.
 
 Defaults reproduce the shop machine (Windows, <home>/cctv_ai/multicam); any other machine or the
-Docker image sets the CCTV_* environment variables instead (see .env.example)."""
+Docker image sets the CCTV_* environment variables instead (see config/cctv.env.example)."""
 import os
 import shutil
 import sys
@@ -17,6 +17,9 @@ def _load_config_file():
     path = os.environ.get('CCTV_CONFIG') or os.path.join(REPO, 'config', 'cctv.env')
     if not os.path.exists(path):
         return None
+    if os.path.isdir(path):     # docker compose made a folder because config/cctv.env was not created before the start
+        sys.exit('%s is a folder, not a file: remove it, then cp config/cctv.env.example config/cctv.env and fill it in'
+                 % path)
     with open(path, encoding='utf-8-sig') as f:
         for line in f:
             line = line.strip()
@@ -30,11 +33,22 @@ def _load_config_file():
                 value = value[1:].split(value[0], 1)[0]
             else:
                 value = value.split(' #', 1)[0].split('\t#', 1)[0].strip()
-            if value:                                   # empty = the default
+            if value and not (WINDOWS and key.strip() == 'TZ'):      # empty = the default; TZ: see _windows_tz
                 os.environ.setdefault(key.strip(), value)
     if os.environ.get('TZ') and hasattr(__import__('time'), 'tzset'):
         __import__('time').tzset()
     return path
+
+
+def _windows_tz():
+    """04.12: Windows' C runtime does not know names like Asia/Novosibirsk: with TZ=Asia/Novosibirsk in the environment
+    every child process ran in UTC (the door closed at 04:00, event and CRM times 7 h behind). Windows keeps the
+    system's own time zone; a TZ left in the environment by an older keeper is removed so children start clean."""
+    if WINDOWS and '/' in os.environ.get('TZ', ''):
+        os.environ.pop('TZ', None)
+
+
+_windows_tz()
 
 
 CONFIG_FILE = _load_config_file()

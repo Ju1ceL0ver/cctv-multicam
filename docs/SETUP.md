@@ -8,7 +8,8 @@
 - **Диск:**
   - сырая запись — около 1,8 ГБ в час на камеру, только пока внутри покупатель;
   - клипы и кадры событий — около 1 ГБ в день.
-- **Пакет моделей** `cctv-models-<версия>.zip` (около 2 ГБ). Он лежит во вложениях выпуска на git-сервере. Это веса и файлы,
+- **Пакет моделей** `cctv-models-<версия>.zip` (около 2 ГБ). Он лежит во вложениях выпуска на GitHub (и копией на git-сервере
+  магазина). Это веса и файлы,
   которых нет в git: модель двери, модель роли, зоны двери, пустой зал, ReID.
 
 Есть два способа: Docker (любая машина) или как на машине магазина (Windows без Docker).
@@ -20,13 +21,15 @@
 
 ```bash
 # 1. код нужной версии
-git clone http://100.98.109.32:3000/owner/cctv-multicam.git && cd cctv-multicam
+git clone https://github.com/Ju1ceL0ver/cctv-multicam.git && cd cctv-multicam
+# в сети магазина то же самое есть на Gitea: http://100.98.109.32:3000/owner/cctv-multicam.git (через Tailscale)
 git checkout v1.0.0
 
 # 2. модели: распаковать пакет в volumes/ (data/ -> volumes/data, models/ -> volumes/models)
-mkdir -p volumes && unzip cctv-models-1.0.0.zip -d volumes
+mkdir -p volumes && unzip cctv-models-1.0.0.zip -d volumes      # Windows: tar -xf cctv-models-1.0.0.zip -C volumes
 
-# 3. настройки: пароль камеры, токен CRM и т. д. (каждая строка объяснена в файле)
+# 3. настройки: пароль камеры, токен CRM и т. д. (каждая строка объяснена в файле).
+#    Файл нужно создать ДО первого запуска: иначе Docker создаст на его месте папку.
 cp config/cctv.env.example config/cctv.env
 nano config/cctv.env
 
@@ -38,6 +41,14 @@ docker compose logs -f         # смотритель пишет, что зап�
 
 Если `docker compose pull` не может скачать образ (нет доступа к ghcr.io), его можно собрать на месте:
 `docker compose build`. Это 15–20 минут, нужен интернет.
+
+Частые ошибки:
+
+- `config/cctv.env is a folder` — файл настроек не был создан до запуска. `docker compose down`, удалить папку
+  `config/cctv.env`, сделать шаг 3, `docker compose up -d`.
+- `denied` при `docker compose pull` — образ на ghcr.io закрыт. Владелец открывает его один раз: GitHub → Packages →
+  cctv-multicam → Package settings → Change visibility → Public. Или собрать на месте (`docker compose build`).
+- Время в событиях не местное — проверьте `TZ=` в `config/cctv.env`.
 
 Проверка, что всё работает:
 
@@ -97,5 +108,5 @@ docker compose logs -f         # смотритель пишет, что зап�
 python tools\models_pack.py D:\cctv-models-1.0.0.zip
 ```
 
-Внутри `MANIFEST.json` с размером и sha256 каждого файла. Пакет прикладывается к выпуску на git-сервере. Новый пакет нужен,
+Внутри `MANIFEST.json` с размером и sha256 каждого файла. Пакет прикладывается к выпуску на GitHub и в Gitea (`CONTRIBUTING.md`, «Выпуск версии»). Новый пакет нужен,
 только когда меняются сами модели.

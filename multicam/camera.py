@@ -2,6 +2,7 @@
 that hands over the newest frame every tick (0.08 s) or, for a test, every second frame of a recorded file.
 Taken unchanged from door_live.py (branch research). Log: data/live/live_cam1.log."""
 import os
+import queue
 import sys
 import threading
 import time
@@ -17,6 +18,7 @@ LIVE = Path(os.environ.get('RA_LIVE_OUT') or ROOT / 'data' / 'live')   # 09.10: 
 
 TICK = 0.08
 
+MAX_QUEUE = int(os.environ.get('CCTV_MAX_QUEUE') or 50)   # frames waiting for the door, ~4 s at 12.5/s
 STALE_S = 2.0                    # 09.10: the stream's newest frame older than this -- no ticks until it comes back
 
 def _safe_print(line):
@@ -51,6 +53,7 @@ class Grabber(threading.Thread):
         super().__init__(daemon=True)
         self.source, self.out, self.ring = source, out, ring
         self.latest, self.lock, self.stop = None, threading.Lock(), False
+        self.dropped, self.drop_logged = 0, 0.0
 
     def run(self):
         import cv2
@@ -112,4 +115,19 @@ class Grabber(threading.Thread):
                 stale = now_stale
                 log('camera: %s' % ('no new frames, ticks paused' if stale else 'frames again'))
             if not stale:
+                # 04.12: the queue is bounded. On 03.12 the door fell behind in the evening (the GPU was busy) and the
+                # unbounded queue grew to 12 000 frames, ~30 GB. Past MAX_QUEUE the oldest frames are dropped: the door
+                # sees a short gap (the tracker bridges it) instead of falling further and further behind.
+                dropped = 0
+                while self.out.qsize() >= MAX_QUEUE:
+                    try:
+                        self.out.get_nowait()
+                        dropped += 1
+                    except queue.Empty:
+                        break
+                if dropped:
+                    self.dropped += dropped
+                    if time.time() - self.drop_logged > 60:
+                        self.drop_logged = time.time()
+                        log('camera: behind, %d old frames dropped so far' % self.dropped)
                 self.out.put((t_next, f[1]))

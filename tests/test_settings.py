@@ -24,3 +24,32 @@ def test_settings_file(tmp_path, monkeypatch):
     assert 'CCTV_DOOR_MODEL' not in os.environ
     assert s.flag('CCTV_DOOR')            # the environment wins over the file
     assert s.CONFIG_FILE == str(f)
+
+
+def test_windows_ignores_tz(tmp_path, monkeypatch):
+    """04.12: TZ=Asia/Novosibirsk put every Windows child process on UTC (door closed at 04:00, CRM times 7 h off)."""
+    import os
+    f = tmp_path / 'cctv.env'
+    f.write_text('TZ=Asia/Novosibirsk   # zone\n', encoding='utf-8')
+    monkeypatch.setenv('CCTV_CONFIG', str(f))
+    monkeypatch.setenv('TZ', 'Asia/Novosibirsk')          # left by an older keeper
+    monkeypatch.setattr(os, 'name', 'nt')
+    import settings
+    importlib.reload(settings)
+    assert 'TZ' not in os.environ
+    monkeypatch.setattr(os, 'name', 'posix')
+    monkeypatch.delenv('TZ', raising=False)
+    importlib.reload(settings)
+    assert os.environ['TZ'] == 'Asia/Novosibirsk'      # Docker / Linux: the file's zone is used
+
+
+def test_config_folder_is_a_clear_error(tmp_path, monkeypatch):
+    import pytest
+    d = tmp_path / 'cctv.env'
+    d.mkdir()
+    monkeypatch.setenv('CCTV_CONFIG', str(d))
+    import settings
+    with pytest.raises(SystemExit, match='is a folder'):
+        importlib.reload(settings)
+    monkeypatch.delenv('CCTV_CONFIG')
+    importlib.reload(settings)

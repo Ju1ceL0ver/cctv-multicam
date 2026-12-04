@@ -9,6 +9,8 @@ services:
       context: .
       dockerfile: docker/Dockerfile
     restart: unless-stopped
+    init: true                                        # сигналы доходят до смотрителя, без «зомби»-процессов
+    stop_grace_period: 30s                            # запись успевает закрыть MP4
     gpus: all
     shm_size: 2gb
     ports:
