@@ -37,3 +37,18 @@ jobs:
       - name: Imports inside the image
         run: |
           docker run --rm cctv-multicam:ci python -c "import settings, keeper, door_crm, review_site, door_live_seg, door_model, camera, reid, door_role, door_event_feats, door_presence, customer_recording; print(settings.VERSION, settings.HOME, settings.RETAIL, settings.FFMPEG)"
+      - name: The container starts (keeper alive, site answers)
+        run: |
+          mkdir -p smoke/data smoke/models smoke/retail smoke/state
+          printf 'CCTV_DOOR=0\nCCTV_CRM=0\nCCTV_RAW=0\nCCTV_IDENTITY=0\nCCTV_SITE_KEY=ci\nTZ=Asia/Novosibirsk\n' > smoke/cctv.env
+          docker run -d --name smoke -p 5070:5070 \
+            -v "$PWD/smoke/cctv.env:/app/config/cctv.env:ro" -v "$PWD/smoke/data:/app/multicam/data" \
+            -v "$PWD/smoke/models:/models:ro" -v "$PWD/smoke/retail:/data/retail" -v "$PWD/smoke/state:/srv/cctv" cctv-multicam:ci
+          for i in $(seq 60); do
+            if [ -f smoke/data/logs/keeper.heartbeat ] && curl -sf -o /dev/null "http://127.0.0.1:5070/?key=ci"; then ok=1; break; fi
+            sleep 3
+          done
+          docker logs smoke | tail -30; tail -20 smoke/data/logs/keeper.log || true
+          test "$ok" = 1
+          docker exec smoke python -c "import time; print(time.strftime('%Z %z'))" | grep -q '+07'
+          docker stop smoke
