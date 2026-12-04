@@ -1,0 +1,29 @@
+# What the live system imports (Python 3.11). torch/torchvision go separately, the CUDA build that fits the card:
+#   pip install torch==2.13.0 torchvision==0.28.0 --index-url https://download.pytorch.org/whl/cu130
+numpy==2.3.5
+opencv-python-headless==4.14.0.94
+pillow==12.3.0
+scipy==1.17.1
+scikit-learn==1.9.0          # the role model is a pickle made with 1.9.0
+ultralytics==8.4.108         # doorseg_c is built on YOLO26s-seg
+imageio-ffmpeg==0.6.0
+psutil==7.2.2
+Flask==3.1.3
+requests==2.34.2
+PyYAML==6.0.3
+tqdm==4.70.0
+# the two ReID models (TransReID, CSCI) and their own code in the models folder (ext/)
+timm==1.0.28
+einops==0.8.2
+yacs==0.1.8
+easydict==1.13
+fvcore==0.1.5.post20221221
+iopath==0.1.10
+kornia==0.8.3
+matplotlib==3.11.1
+prettytable==3.18.0
+termcolor==3.3.0
+tabulate==0.10.0
+torchinfo==1.8.0
+safetensors==0.8.0
+huggingface_hub==1.29.0

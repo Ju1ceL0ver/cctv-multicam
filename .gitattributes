@@ -1,0 +1,7 @@
+# One line ending everywhere; Windows tools cope with LF.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.jpg binary
+*.png binary
+*.pdf binary

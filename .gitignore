@@ -1,0 +1,54 @@
+# Code only. Video, frames, weights, recordings and secrets never go into git.
+.env
+*.env
+config/cctv.env
+!config/cctv.env.example
+*_key.txt
+_jupyter_token.txt
+
+# runtime data (on the machine: multicam/data, mounted as a volume in Docker)
+data/
+multicam/data/
+retail_analytics/runs/
+retail_analytics/data/
+retail_analytics/models/*
+!retail_analytics/models/.gitkeep
+
+# media and weights
+*.mp4
+*.avi
+*.mkv
+*.jpg
+*.jpeg
+*.png
+!docs/media/*.jpg
+*.gif
+*.pt
+*.pth
+*.onnx
+*.engine
+*.npz
+*.npy
+*.pkl
+*.safetensors
+*.zip
+*.7z
+
+# machine-only files next to the code
+multicam/runs
+multicam/zone_lab/*.json*
+multicam/zone_lab/rowcache/
+multicam/inout_lab/
+volumes/
+
+# python / tools
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+*.log
+.DS_Store
+.ipynb_checkpoints/
+tools/.jctl_kernel

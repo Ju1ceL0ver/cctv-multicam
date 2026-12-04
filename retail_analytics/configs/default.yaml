@@ -1,0 +1,245 @@
+# Retail entrance analytics -- default configuration.
+# Credentials are NOT stored here; see .env.example.
+
+camera:
+  name: cam1
+  ip: 192.168.99.241          # overridable via RA_CAM_CAM1_IP
+  port: 554
+  user: admin                 # overridable via RA_CAM_CAM1_USER
+  channel: 1
+  subtype: 0
+  rtsp_transport: tcp         # udp packet loss fragments tracks; keep tcp
+  timezone: Asia/Ho_Chi_Minh
+
+# Door line A->B plus a point on the shop side.
+# Run scripts/calibrate_door.py to regenerate these by clicking on a frame.
+door:
+  point_a: [435, 569]
+  point_b: [735, 424]
+  inside_point: [764, 599]
+  reference_size: [1920, 1080]
+  roi_padding: 320            # was 220: too tight an ROI shredded tracks at its edge
+  side_threshold: 18.0        # hysteresis half-band, reference px
+
+detector:
+  weights: models/yolo26x-seg.pt
+  task: segment                # "detect" for a small fine-tuned model (see
+                                # retail_analytics/annotate); it has no masks
+  imgsz: 960
+  confidence: 0.25            # was 0.08: that fed the tracker pure noise
+  iou: 0.70
+  max_detections: 40
+  retina_masks: true
+  half: true
+  warmup_iterations: 2
+  # Detect on the whole frame instead of the door ROI. Only sensible once a
+  # small fine-tuned model makes full-frame inference cheap enough.
+  full_frame: false
+
+tracker:
+  reid_weights: models/osnet_x0_25_msmt17.pt
+  with_reid: true
+  track_high_thresh: 0.35
+  track_low_thresh: 0.08      # weak detections may EXTEND a track...
+  new_track_thresh: 0.55      # ...but must be strong to CREATE one
+  track_buffer_seconds: 6.0
+  match_thresh: 0.80
+  proximity_thresh: 0.60
+  appearance_thresh: 0.45
+  second_match_thresh: 0.30
+  unconfirmed_match_thresh: 0.42
+  unconfirmed_emb_scale: 2.5
+  removed_stracks_buffer: 500
+  use_cmc: false              # the camera is bolted to a wall
+  stitch_enabled: true
+  stitch_max_gap_seconds: 4.0
+  stitch_max_distance_px: 260.0
+  stitch_max_appearance_distance: 0.35
+
+classifier:
+  weights: models/best_model.pt
+  image_size: 256
+  background_strength: 0.20
+  mask_threshold: 20
+  mask_dilate_kernel: 7
+  mask_blur_kernel: 11
+  ema_alpha: 0.25
+  log_odds_limit: 10.0
+  staff_threshold: 0.80
+  max_hz: 3.0
+  # Quality gates: a bad crop yields a meaningless logit that the EMA remembers.
+  min_box_height: 90
+  min_box_width: 34
+  min_mask_fill: 0.12
+  min_sharpness: 12.0
+  border_margin: 4
+  min_samples_to_lock: 6
+  lock_confidence: 0.90
+  max_samples_per_track: 60
+
+crossing:
+  confirm_frames: 3
+  min_track_age_frames: 6
+  foot_smoothing: 0.45
+  min_travel_px: 55.0          # must exceed 2 * door.side_threshold to have any effect
+  cooldown_seconds: 2.0
+  flag_unmatched_exits: true
+  track_ttl_frames: 900
+  # Counting must survive the tracker losing identity: a new id appearing where
+  # one just vanished inherits its crossing state.  Without this, an id switch
+  # mid-crossing loses the event outright.
+  handover_enabled: true
+  handover_max_distance_px: 200.0   # reference px
+  handover_max_gap_frames: 45       # ~1.8 s at 25 fps
+
+recording:
+  # "occupancy": one file per visit, only while a customer is inside -- the
+  # cheapest mode that still gives real footage to annotate later. Bounded by
+  # retention_max_days / retention_max_gigabytes below, so it cannot fill the
+  # disk. "off" turns recording off entirely; "continuous" runs around the
+  # clock regardless of occupancy (an empty shop has nobody to annotate, so
+  # this is usually not worth its extra disk).
+  #   off        nothing is recorded            0 GB/h
+  #   occupancy  one file per visit             ~3 GB per RECORDED hour
+  #   continuous 30-minute segments, always on  ~3 GB/h around the clock
+  mode: "occupancy"           # off | continuous | occupancy | both  (quote it: YAML reads bare off as false)
+  width: 1280
+  fps: 25
+  # mp4v is ~7.6x smaller than MJPG on this footage: 3.0 vs 22.9 GB per recorded
+  # hour at 1280x720.  Switch to MJPG only if something downstream needs every
+  # frame independently decodable.
+  codec: mp4v                 # mp4v -> .mp4, MJPG -> .avi
+  quality: 95                 # ignored by the FFmpeg backend in OpenCV 4.14
+  segment_minutes: 30
+  queue_frames: 120
+  annotate: false
+  pre_roll_seconds: 6.0       # a visit recording starts BEFORE the crossing
+  post_roll_seconds: 20.0
+  max_session_minutes: 60     # bounds the damage if occupancy ever sticks; 0 = no limit
+  staff_keeps_recording: false
+  # Retention: enforced every few minutes while the pipeline runs, and again by
+  # scripts/prune_recordings.py for a standalone/nightly pass. Oldest day
+  # first; today is never removed. 0 disables that particular limit.
+  retention_max_days: 14
+  retention_max_gigabytes: 100.0    # ~1 day of "occupancy" mode on a busy shop
+  retention_check_seconds: 1800.0   # how often the live pipeline re-checks
+
+snapshots:
+  mode: both                  # off | full | crop | both
+  quality: 92
+  crop_padding: 40
+  queue_size: 64
+
+occupancy:
+  presence_timeout_seconds: 900.0    # last seen deep inside: still in the shop
+  near_door_timeout_seconds: 45.0    # last seen at the door: probably walked out
+  count_passersby: false
+
+api:
+  push_enabled: false         # stub mode: events spool to disk instead
+  push_url: https://example.invalid/api/v1/cctv/events
+  push_token_env: RA_API_TOKEN
+  push_timeout_seconds: 5.0
+  push_batch_size: 20
+  push_flush_seconds: 5.0
+  push_max_retries: 4
+  push_replay_seconds: 60.0   # how often a spooled backlog is retried
+  spool_dir: spool
+  serve_host: 127.0.0.1
+  serve_port: 8080
+  site_id: shop-001
+
+# ---------------------------------------------------------------------------
+# Refloor CRM "Camera Cards"  --  https://crm.refloor-nsk.ru/pub/docs/cam/
+# POST multipart/form-data with a Bearer token; photo and crop go as files.
+# ---------------------------------------------------------------------------
+crm:
+  enabled: false              # or pass --crm on the command line
+  base_url: https://crm.refloor-nsk.ru
+  add_path: /pub/api/camera-cards/add/
+  update_path: /pub/api/camera-cards/update/
+
+  # >>> PASTE THE TOKEN HERE <<<   (or, better, put RA_CRM_TOKEN in .env --
+  # the environment always wins, and .env is gitignored)
+  token: ""
+  token_env: RA_CRM_TOKEN
+
+  tt: NSK-01                  # trade point code, as the CRM knows it
+  camera_code: cam-1          # camera code, as the CRM knows it
+
+  send_entry: true
+  send_exit: true
+  # Send every confirmed crossing, including an exit whose entry we never saw.
+  # The tracker loses identity far more often than the crossing detector fires
+  # falsely, so dropping these would lose real exits and skew the in/out count.
+  skip_unmatched_exits: false
+  send_roles: [staff, customer, passerby, unknown]
+
+  # The API's role enum is employee/guest only, so every internal role maps on.
+  role_map:
+    staff: employee
+    customer: guest
+    passerby: guest
+    unknown: guest
+  # `event` is a free-text code; these match the API doc's own examples.
+  event_map:
+    entry: detect
+    exit: left
+
+  attach_photo: true          # annotated full frame -> photo
+  attach_crop: true           # person crop          -> crop
+  snapshot_wait_seconds: 8.0  # snapshots are encoded on another thread
+  max_file_bytes: 10485760    # the API's documented 10 MB limit
+
+  timeout_seconds: 20.0
+  max_retries: 4
+  retry_backoff_seconds: 1.0
+  spool_dir: crm_spool        # undelivered cards land here and are replayed
+  replay_seconds: 60.0
+  verify_tls: true
+  dry_run: false              # log + record the payload instead of sending it
+
+  # On-disk record of every card the CRM was given -- the audit trail.
+  # Holds ONLY what goes over the wire: the multipart fields plus the two JPEGs.
+  # No video, no frames for events that were filtered out.
+  outbox:
+    enabled: true
+    dir: crm_outbox
+    save_payload: true        # card.json with the exact form fields
+    save_photo: true
+    save_crop: true
+    # Hard-link the JPEGs from snapshots/ instead of copying, so keeping both
+    # trees costs one copy of the bytes rather than two.
+    link_instead_of_copy: true
+    # Retention, applied oldest-first on every write. 0 disables that limit.
+    max_days: 14
+    max_cards: 5000
+    max_megabytes: 2048
+
+output:
+  root: runs/live
+  events_csv: entrance_events.csv
+  events_jsonl: entrance_events.jsonl
+  sessions_csv: visit_sessions.csv
+  tracks_csv: track_summary.csv
+  preview_fps: 4.0
+  preview_quality: 92
+  summary_interval_seconds: 60.0
+  heartbeat_file: heartbeat.json   # liveness for the service watchdog
+  heartbeat_seconds: 30.0
+
+runtime:
+  duration_seconds: 0         # 0 = until stopped
+  max_fps: 0                  # 0 = every frame the camera delivers
+  display: false
+  log_level: INFO
+  stats_every_frames: 200
+  reconnect_delay_seconds: 2.0
+  # Operating hours: outside [start, end) the process exits (not idles) so the
+  # GPU is fully released, and waits -- no camera, no models, no VRAM -- until
+  # the window opens again. Same as passing --hours 10-21 on the command line.
+  operating_hours_enabled: false
+  operating_start_hour: 10
+  operating_end_hour: 21
+
+models_root: models

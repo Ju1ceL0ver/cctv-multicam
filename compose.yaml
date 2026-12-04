@@ -1,0 +1,23 @@
+# Запуск:      docker compose up -d          (настройки — config/cctv.env, см. config/cctv.env.example)
+# Что делает:  docker compose logs -f
+# Остановить:  docker compose down
+# Версия образа — та же, что в файле VERSION этого выпуска; новая версия = новый выпуск (git checkout vX.Y.Z).
+services:
+  cctv:
+    image: ghcr.io/ju1cel0ver/cctv-multicam:1.0.0
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    init: true                                        # сигналы доходят до смотрителя, без «зомби»-процессов
+    stop_grace_period: 30s                            # запись успевает закрыть MP4
+    gpus: all
+    shm_size: 2gb
+    ports:
+      - "5070:5070"                                   # сайт владельца; другой порт снаружи — поменять левое число
+    volumes:
+      - ./config/cctv.env:/app/config/cctv.env:ro     # все настройки и пароли
+      - ./volumes/data:/app/multicam/data             # всё, что пишет система, + веса живых моделей (из пакета моделей)
+      - ./volumes/models:/models:ro                   # yolo26s-seg.pt, yolo26x-seg.pt, ext/ (из пакета моделей)
+      - ./volumes/retail:/data/retail                 # сырая запись камер (runs/raw) и журнал отправителя CRM
+      - ./volumes/state:/srv/cctv                     # ключ сайта, pid-файлы записи
